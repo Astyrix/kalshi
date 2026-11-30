@@ -1,6 +1,6 @@
 # PROJECT_STATUS
 
-Last updated: 2026-11-27 (11:40, New York). Read this first when continuing in a new session.
+Last updated: 2026-11-30 (11:40, New York). Read this first when continuing in a new session.
 
 ## Headline
 
@@ -110,7 +110,31 @@ Proxy check (reports/proxy_vs_spy.md): 1-minute return correlation with real SPY
   - One day decides nothing. It does say the model overprices 0DTE options by ~20-25% at the
     open, so the modeled finding that option buyers overpay is partly a model artifact; the
     real-quote record, not the model, is what counts from here.
-- Next session: Mon 2026-11-30.
+- **Second recorded session, Mon 2026-11-30** (full day; 96 snapshots, median delay 903 s; VIX
+  prior close 23.8). SPY opened ~733, slid to 729.2 by 10:34, back to ~732 by 10:55: a 0.5%
+  range that ended near where it started.
+  - Calibration at 9:35: real 0DTE ATM straddle (732) mid $5.50 = 0.75% of spot; the model said
+    $8.49, real/model 0.65 (Friday 0.80). ATM half spread 0.18% (call) / 0.38% (put) of premium.
+    Straddle mid fell to $3.56 by 10:55.
+  - Shadow share trades (8 strategies, 9 trades; gap_go, filtered and first_candle took the same
+    trade): -$532 at 1x leverage. Modeled ATM 0DTE options on them: -$317.
+  - Pre-declared rules on real quotes (mid-fill in brackets): long_0dte 9 trades -$363 (-$347);
+    long_1dte 8 trades -$198 (-$182); credit_2w 6 trades +$10 (+$31); condors 9:45/0.3% +$41,
+    9:45/0.6% +$31, 10:00/0.3% +$15, 10:00/0.6% +$21 (all four +$110, +$126 at mid).
+- **Running totals, 2 sessions (11-27, 11-30), real quotes, spreads crossed:**
+
+  | Rule | Trades | Winners | Net | Mid-fill net |
+  |---|---|---|---|---|
+  | long_0dte | 15 | 3 | -$732 | -$701 |
+  | long_1dte | 8 | 2 | -$198 | -$182 |
+  | credit_2w | 12 | 4 | -$259 | -$199 |
+  | 4 condors combined | 8 | 6 | +$91 | +$127 |
+
+  Buying options on the shadow signals keeps losing; the no-signal condors are slightly
+  positive. Both days were range days with realized movement well under the option price, which
+  is exactly when condors win, so 8 trades on 2 days are not evidence of an edge. The rules stay
+  frozen as declared; they need many more sessions (including trend days) before any conclusion.
+- Next session: Tue 2026-12-01.
 
 ## Running (restart at each 2-hour limit)
 
