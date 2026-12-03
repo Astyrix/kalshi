@@ -1,0 +1,14 @@
+{
+ "rules_scored": 2886191172,
+ "rows": 34601,
+ "sessions": 2515,
+ "kept_after_discovery": 7200,
+ "passed_validation": 0,
+ "sent_to_holdout": 0,
+ "passed_holdout": 0,
+ "cost_bp": 2.5,
+ "round": 2,
+ "prior_holdout_tests": 1,
+ "finalists": [],
+ "seconds": 155
+}

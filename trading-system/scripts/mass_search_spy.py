@@ -18,6 +18,8 @@ at 10:55, or with a stop/target (0.15%/0.30% and 0.25%/0.25%, stop first within 
 P&L is in basis points of SPY per trade.
 
   python scripts/mass_search_spy.py
+  MASS_ROUND=2 python scripts/mass_search_spy.py   # 15 decision times, 9 exits, 14 more features;
+                                                   # Holm counts round 1's holdout test
 """
 from __future__ import annotations
 
@@ -43,9 +45,12 @@ from tradesys.feature_engineering.features import daily_context, intraday  # noq
 from tradesys.market_calendar import previous_session  # noqa: E402
 
 COST_BP = 2.5
-DECISIONS = (5, 10, 15, 20, 30, 45, 60, 75)
+ROUND = int(os.environ.get("MASS_ROUND", "1"))
+DECISIONS = (5, 10, 15, 20, 30, 45, 60, 75) if ROUND == 1 else tuple(range(5, 80, 5))
 FLAT = 85                                   # 10:55 bar
-EXITS = ("5m", "15m", "30m", "1055", "s15t30", "s25t25")
+EXITS = ("5m", "15m", "30m", "1055", "s15t30", "s25t25") if ROUND == 1 else \
+    ("5m", "10m", "15m", "30m", "45m", "60m", "1055", "s15t30", "s25t25")
+PRIOR_HOLDOUT_TESTS = 0 if ROUND == 1 else 1      # round 1 spent 1 test on 2018-2019
 
 
 def load():
@@ -67,6 +72,14 @@ def build():
     bars, div, vix, fomc = load()
     dc = daily_context(bars, dividends=div, vix=vix)
     it = intraday(bars)
+    full = it
+    # previous session's last-hour return (known before today's open)
+    lh = full.groupby("day").apply(lambda g: g["close"].iloc[-1] / g["close"][g["minute"] <= g["minute"].max() - 60].iloc[-1] - 1
+                                   if (g["minute"] <= g["minute"].max() - 60).any() else np.nan)
+    lh_prev = lh.shift(1).to_dict()
+    vprev = dc["vix_prev"]
+    vix_chg = (vprev / vprev.shift(1) - 1).to_dict()
+    ret_d20 = (dc["prev_close"] / dc["prev_close"].shift(20) - 1).to_dict()
     it = it[it["minute"] <= FLAT]
     days = sorted(set(it["day"]))
     days = [d for d in days if dt.date(2010, 1, 1) <= d <= dt.date(2019, 12, 31)]
@@ -124,6 +137,8 @@ def build():
                 "nr7": float(bool(ctx["nr7"])) if ctx["nr7"] is not pd.NA else np.nan,
                 "fomc": float(d in FOMC), "fomc_eve": float(d in FOMC_EVE),
             }
+            if ROUND >= 2:
+                f.update(_extra(O[i], H[i], L[i], C[i], dm, c, ctx, row, d, lh_prev, vix_chg, ret_d20))
             y = _targets(O[i], H[i], L[i], dm)
             if y is None:
                 continue
@@ -133,6 +148,40 @@ def build():
     tnames = [f"{s}_{e}" for s in ("long", "short") for e in EXITS]
     Y = np.array(Yrows, dtype=np.float64)
     return X.astype(np.float32), Y, np.array(G), np.array(T), names, tnames, days
+
+
+def _extra(o, h, l, cl, dm, c, ctx, row, d, lh_prev, vix_chg, ret_d20):
+    """Round-2 features, all known at the close of bar dm-1."""
+    atr = ctx["atr_d14"]
+    seg = cl[max(0, dm - 15):dm]
+    seg_o = o[max(0, dm - 15):dm]
+    up = np.nanmean(seg > seg_o) if len(seg) else np.nan
+    dirs = np.sign(cl[:dm] - o[:dm])
+    k, last = 0, 0.0
+    for v in dirs[::-1]:
+        if not np.isfinite(v) or v == 0 or (last and v != last):
+            break
+        last = v
+        k += 1
+    hh, ll = h[:dm], l[:dm]
+    pc = ctx["prev_close"]
+    rng_prev = ctx["prev_high"] - ctx["prev_low"]
+    return {
+        "first5_ret": cl[4] / o[0] - 1 if dm >= 5 and np.isfinite(cl[4]) else np.nan,
+        "first5_range_atr": (np.nanmax(h[:5]) - np.nanmin(l[:5])) / atr if dm >= 5 and atr > 0 else np.nan,
+        "up_bars_15": up,
+        "consec": k * last,
+        "since_high": dm - 1 - int(np.nanargmax(hh)) if np.isfinite(hh).any() else np.nan,
+        "since_low": dm - 1 - int(np.nanargmin(ll)) if np.isfinite(ll).any() else np.nan,
+        "gap_filled": float(np.nanmin(ll) <= pc <= np.nanmax(hh)) if np.isfinite(hh).any() else np.nan,
+        "gap_atr": (o[0] - pc) / atr if atr > 0 else np.nan,
+        "pm_range_atr": (ctx["pm_high"] - ctx["pm_low"]) / atr if atr > 0 and ctx["pm_high"] == ctx["pm_high"] else np.nan,
+        "round_dist": c - round(c),
+        "vix_chg": vix_chg.get(d, np.nan),
+        "yday_last_hour": lh_prev.get(d, np.nan),
+        "yday_close_loc": (pc - ctx["prev_low"]) / rng_prev if rng_prev > 0 else np.nan,
+        "ret_d20": ret_d20.get(d, np.nan),
+    }
 
 
 def _orpos(c, hi, lo):
@@ -207,7 +256,7 @@ def main():
     fomc = {dt.date.fromisoformat(x) for x in json.loads((ROOT / "data" / "raw" / "fed" / "fomc_dates.json").read_text())}
     FOMC = fomc
     FOMC_EVE = {previous_session(d) for d in fomc}
-    cache = ROOT / "data" / "processed" / "mass_rows_spy.npz"
+    cache = ROOT / "data" / "processed" / f"mass_rows_spy{'' if ROUND == 1 else f'_r{ROUND}'}.npz"
     if cache.exists():
         z = np.load(cache, allow_pickle=True)
         X, Y, G, T, names, tnames = z["X"], z["Y"], z["G"], z["T"], list(z["names"]), list(z["tnames"])
@@ -269,14 +318,15 @@ def main():
         pv.append(p)
         rows.append(dict(rule=ms.describe(c, names, edges, tnames), discovery=sd, validation=sv, holdout=sh,
                          holdout_p_one_sided=round(p, 5)))
-    ok = ms.holm(np.array(pv)) if pv else []
+    ok = ms.holm(np.array(pv), prior=PRIOR_HOLDOUT_TESTS) if pv else []
     for r_, o in zip(rows, ok):
         r_["passes_holm"] = bool(o) and r_["holdout"]["net_bp"] > 0
     summary = dict(rules_scored=int(nbox * len(tnames)), rows=len(T), sessions=len(days),
                    kept_after_discovery=len(kept), passed_validation=len(passed), sent_to_holdout=len(final),
-                   passed_holdout=int(sum(r_["passes_holm"] for r_ in rows)), cost_bp=COST_BP,
+                   passed_holdout=int(sum(r_["passes_holm"] for r_ in rows)), cost_bp=COST_BP, round=ROUND,
+                   prior_holdout_tests=PRIOR_HOLDOUT_TESTS,
                    finalists=rows, seconds=round(time.time() - t0))
-    out = ROOT / "reports" / "research" / "mass_search_spy.json"
+    out = ROOT / "reports" / "research" / f"mass_search_spy{'' if ROUND == 1 else f'_r{ROUND}'}.json"
     out.write_text(json.dumps(summary, indent=1, default=str))
     for r_ in rows:
         print(json.dumps(r_, default=str))

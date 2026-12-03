@@ -198,16 +198,41 @@ def describe(cand, names, edges, tnames):
     return f"{tnames[tgt]} when " + " AND ".join(parts)
 
 
-def holm(pvals, alpha=0.05):
+def holm(pvals, alpha=0.05, prior=0):
+    """Holm step-down, one-sided p-values. prior = holdout tests already spent on
+    the same holdout by earlier runs; they enlarge m (counted as failed tests)."""
     order = np.argsort(pvals)
-    m = len(pvals)
-    passed = np.zeros(m, dtype=bool)
+    m = len(pvals) + prior
+    passed = np.zeros(len(pvals), dtype=bool)
     for rank, i in enumerate(order):
         if pvals[i] <= alpha / (m - rank):
             passed[i] = True
         else:
             break
     return passed
+
+
+def single_excess(Bd, Yd, nb, usable):
+    """Per feature: the best excess t (box mean vs the trade's overall mean) over
+    its single-feature ranges and all trades, on discovery rows. Used only to pick
+    which features get the full triple search, so it ranks information, not profit."""
+    mu, sd = Yd.mean(0), Yd.std(0)
+    out = {}
+    for j in usable:
+        k = int(nb[j])
+        b = Bd[:, j].astype(np.int64)
+        cnt = np.bincount(b, minlength=k + 1)[:k].astype(float)
+        S = np.stack([np.bincount(b, weights=Yd[:, t], minlength=k + 1)[:k] for t in range(Yd.shape[1])])
+        Pc, Ps = np.r_[0, np.cumsum(cnt)], np.c_[np.zeros(len(mu)), np.cumsum(S, axis=1)]
+        lo, hi = ranges(k)
+        C = Pc[hi + 1] - Pc[lo]
+        Sm = Ps[:, hi + 1] - Ps[:, lo]
+        okc = (C >= MIN_ROWS) & ~((lo == 0) & (hi == k - 1))
+        if not okc.any():
+            continue
+        ex = (Sm[:, okc] / C[okc] - mu[:, None]) / (sd[:, None] / np.sqrt(C[okc]))
+        out[j] = float(ex.max())
+    return out
 
 
 def load_kalshi(path):
@@ -247,6 +272,8 @@ def main(argv=None):
     ap.add_argument("--triple-features", type=int, default=40)
     ap.add_argument("--procs", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--out", default="reports/mass_search_kalshi.json")
+    ap.add_argument("--prior-holdout-tests", type=int, default=0,
+                    help="holdout tests spent by earlier runs on the same holdout (enlarges the Holm correction)")
     a = ap.parse_args(argv)
     t0 = time.time()
     X, Y, W, T, names, tnames = load_kalshi(a.rows)
@@ -278,10 +305,7 @@ def main(argv=None):
           f"{(singles + pairs_boxes) * len(tnames):,} rules scored ({time.time() - t0:.0f}s)", flush=True)
 
     # stage 1b: triples over the features that score best alone (discovery only)
-    best_single = {}
-    for c in cands:
-        if len(c[4]) == 1:
-            best_single[c[4][0]] = max(best_single.get(c[4][0], 0), c[0])
+    best_single = single_excess(Bn[disc], Y[disc], nb, usable)
     top = sorted(best_single, key=best_single.get, reverse=True)[:a.triple_features]
     triples = list(itertools.combinations(top, 3))
     trip_boxes = sum(nr[i] * nr[j] * nr[k] for i, j, k in triples)
@@ -336,7 +360,7 @@ def main(argv=None):
         pv.append(p)
         out_rows.append(dict(rule=describe(c, names, edges, tnames), discovery=sd, validation=sv, holdout=sh,
                              holdout_p_one_sided=round(p, 5)))
-    ok = holm(np.array(pv)) if pv else []
+    ok = holm(np.array(pv), prior=a.prior_holdout_tests) if pv else []
     for r_, o in zip(out_rows, ok):
         r_["passes_holm"] = bool(o) and r_["holdout"]["net"] > 0
     summary = dict(rules_scored=int(total), rows=len(T), discovery_rows=len(disc), validation_rows=len(val),
