@@ -50,6 +50,13 @@ Proxy check (reports/proxy_vs_spy.md): 1-minute return correlation with real SPY
 - Informational only (outside the window, reports/research/fullday_informational.json): holding
   to the close does not rescue them on 2010-2019 data (noise momentum Sharpe -0.43..+0.15).
 - About 30 families and 215 parameter sets have been tested in total (trial_log.jsonl).
+- Mass rule search, 2026-12-03 (scripts/mass_search_spy.py, reports/research/mass_search_spy*.json):
+  every 1-3 feature quantile box over 42-56 causal features x long/short x 6-9 exits, 2.5 bp
+  round trip, scored with prefix sums. Discovery 2010-2015, validation 2016-2017 (one trade a
+  day, t >= 2.5, profitable both years), holdout 2018-2019 (Holm, cumulative across rounds).
+  Round 1: 763 million rules -> 4,800 kept -> 1 passed validation -> lost on the holdout.
+  Round 2 (15 decision times, 9 exits, 14 more features): 2.89 billion rules -> 7,200 kept ->
+  0 passed validation. 2020+ untouched. No simple rule on these features has an edge after costs.
 
 ## Options (user direction 2026-11-25: trade SPY options in 9:30-11:00)
 
