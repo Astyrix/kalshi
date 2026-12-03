@@ -14,7 +14,9 @@ Saved to data/weather/wx/<station>_<model>.csv.gz and <station>_asos.csv.gz.
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
+import io
 import time
 from datetime import date
 from pathlib import Path
@@ -62,16 +64,21 @@ def main(argv=None):
             path = out / f"{stn}_{model}.csv.gz"
             if path.exists():
                 continue
-            parts = []
+            rows, cols = [], []
             for m0, m1 in months(st, en):
                 txt = get(s, f"{IEM}/mos.py", {"station": stn, "model": model, "sts": f"{m0}T00:00Z",
                                                  "ets": f"{m1}T00:00Z", "format": "csv"})
-                lines = txt.strip().splitlines()
-                parts.append(lines if not parts else lines[1:])
+                rd = csv.DictReader(io.StringIO(txt))         # columns differ between months: keep each header
+                for c in rd.fieldnames or []:
+                    if c not in cols:
+                        cols.append(c)
+                rows.extend(rd)
                 time.sleep(1.0)
-            with gzip.open(path, "wt") as fh:
-                fh.write("\n".join(l for p in parts for l in p) + "\n")
-            print(f"{stn} {model}: {sum(len(p) for p in parts)} rows", flush=True)
+            with gzip.open(path, "wt", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=cols)
+                w.writeheader()
+                w.writerows(rows)
+            print(f"{stn} {model}: {len(rows)} rows", flush=True)
         path = out / f"{stn}_asos.csv.gz"
         if not path.exists():
             txt = get(s, f"{IEM}/asos.py", {"station": stn[1:], "data": "tmpf", "year1": st.year, "month1": st.month,

@@ -130,11 +130,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data/weather")
     ap.add_argument("--out", default="reports/weather_study.json")
+    ap.add_argument("--series", default=",".join(CITIES))
     a = ap.parse_args(argv)
     report = {"calibration": {}, "rules": {}}
     trades = []                                        # (edge, period, lead, city, pnl, side)
     rows_all = []
     for series, (stn, lat, lon, tz) in CITIES.items():
+        if series not in a.series.split(","):
+            continue
         mp = Path(a.data) / f"{series}.jsonl.gz"
         nb = Path(a.data) / "wx" / f"{stn}_NBS.csv.gz"
         ap_ = Path(a.data) / "wx" / f"{stn}_asos.csv.gz"
@@ -142,8 +145,14 @@ def main(argv=None):
             continue
         nbs = load_nbs(nb)
         ats, atf = load_asos(ap_)
-        with gzip.open(mp, "rt") as fh:
-            ms = [json.loads(l) for l in fh if l.strip()]
+        ms = []
+        try:                                          # a city still downloading: use what is complete
+            with gzip.open(mp, "rt") as fh:
+                for l in fh:
+                    if l.strip():
+                        ms.append(json.loads(l))
+        except (EOFError, OSError, ValueError):
+            pass
         off = STD_OFFSET[tz] * 3600
         # calibration: one residual per day, from the last run >= 18 h before the day starts
         highs = {}
