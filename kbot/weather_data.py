@@ -122,10 +122,18 @@ def main(argv=None):
     Path(a.out).mkdir(parents=True, exist_ok=True)
     for series in a.series.split(","):
         path = Path(a.out) / f"{series}.jsonl.gz"
-        have = set()
+        have, good = set(), []
         if path.exists():
-            with gzip.open(path, "rt") as fh:
-                have = {json.loads(l)["ticker"] for l in fh if l.strip()}
+            try:
+                with gzip.open(path, "rt") as fh:
+                    for l in fh:
+                        if l.strip():
+                            rec = json.loads(l)
+                            have.add(rec["ticker"])
+                            good.append(l)
+            except (EOFError, OSError, ValueError):       # cut off mid-write: keep the good lines
+                with gzip.open(path, "wt") as fh:
+                    fh.writelines(good)
         ms = [m for m in cl.markets(series, since) if m["ticker"] not in have]
         print(f"{series}: {len(have)} saved, {len(ms)} to fetch", flush=True)
         with gzip.open(path, "at") as fh:
@@ -134,7 +142,16 @@ def main(argv=None):
                            floor=f(m.get("floor_strike")), cap=f(m.get("cap_strike")),
                            open_ts=ts(m["open_time"]), close_ts=ts(m["close_time"]), result=m["result"],
                            expiration_value=f(m.get("expiration_value")),
-                           volume=f(m.get("volume_fp", m.get("volume"))), candles=cl.candles(series, m))
+                           volume=f(m.get("volume_fp", m.get("volume"))), candles=None)
+                for attempt in range(10):                 # rate limits: wait it out rather than crash
+                    try:
+                        rec["candles"] = cl.candles(series, m)
+                        break
+                    except requests.RequestException:
+                        time.sleep(60)
+                if rec["candles"] is None:
+                    print(f"  skipped {m['ticker']} (rate limited)", flush=True)
+                    continue
                 fh.write(json.dumps(rec) + "\n")
                 if i % 200 == 0:
                     fh.flush()
