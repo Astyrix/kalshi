@@ -1,0 +1,42 @@
+{
+ "rules_scored": 762821328,
+ "rows": 18881,
+ "sessions": 2515,
+ "kept_after_discovery": 4800,
+ "passed_validation": 1,
+ "sent_to_holdout": 1,
+ "passed_holdout": 0,
+ "cost_bp": 2.5,
+ "finalists": [
+  {
+   "rule": "long_15m when prev_hi_dist in [0.001783, +inf) AND low20_dist in [-inf, 0.0264) AND ret_d1 in [-0.002229, 0.003835)",
+   "discovery": {
+    "n": 30,
+    "net_bp": 57.0,
+    "mean_bp": 1.9,
+    "t": 0.86,
+    "win": 0.6,
+    "usd_per_trade_100k": 18.99
+   },
+   "validation": {
+    "n": 23,
+    "net_bp": 120.7,
+    "mean_bp": 5.25,
+    "t": 2.6,
+    "win": 0.696,
+    "usd_per_trade_100k": 52.47
+   },
+   "holdout": {
+    "n": 9,
+    "net_bp": -15.2,
+    "mean_bp": -1.69,
+    "t": -0.69,
+    "win": 0.556,
+    "usd_per_trade_100k": -16.85
+   },
+   "holdout_p_one_sided": 0.7549,
+   "passes_holm": false
+  }
+ ],
+ "seconds": 44
+}
