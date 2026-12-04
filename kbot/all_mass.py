@@ -286,6 +286,7 @@ def fetch(part=0, parts=1):
 
 # ---------------------------------------------------------------- rows
 def load_markets():
+    """Every downloaded market, candles kept as compact arrays (times int64, bid/ask/last/volume float32)."""
     cats = json.loads((DATA / "series.json").read_text())
     ms, seen = [], set()
     for fp in candle_files():
@@ -295,19 +296,32 @@ def load_markets():
                     if not l.strip():
                         continue
                     m = json.loads(l)
-                    if m["ticker"] not in seen:
-                        seen.add(m["ticker"])
-                        m["cat"] = CAT_GROUP.get(cats.get(m["series"]), 5)
-                        ms.append(m)
+                    if m["ticker"] in seen:
+                        continue
+                    seen.add(m["ticker"])
+                    cs = m.pop("candles")
+                    m["ct"] = np.array([c[0] for c in cs], dtype=np.int64)
+                    m["cv"] = np.array([[np.nan if v is None else v for v in c[1:5]] for c in cs],
+                                       dtype=np.float32).reshape(-1, 4)
+                    m["cat"] = CAT_GROUP.get(cats.get(m["series"]), 5)
+                    ms.append(m)
         except (EOFError, OSError, ValueError):
             pass
     return ms
 
 
+def candles_of(m):
+    """Back to [t, bid, ask, last, volume] rows with None for missing (prices rounded to 0.0001)."""
+    if "candles" in m:
+        return m["candles"]
+    r = lambda v, k: None if v != v else round(float(v), k)
+    return [[int(t), r(v[0], 4), r(v[1], 4), r(v[2], 4), r(v[3], 2)] for t, v in zip(m["ct"], m["cv"])]
+
+
 def event_mids(ms):
     ev = defaultdict(lambda: defaultdict(list))
     for m in ms:
-        for t, yb, ya, *_ in m["candles"]:
+        for t, yb, ya, *_ in candles_of(m):
             if yb is not None and ya is not None and ya >= yb and not (yb < 0.01 and ya > 0.99):
                 ev[m["event"]][t].append((yb + ya) / 2)
     return ev
@@ -315,7 +329,7 @@ def event_mids(ms):
 
 def market_rows(m, evm, won=None):
     """(t, x, trades) at each declared hours-left point; won=None for live use."""
-    q = [c for c in m["candles"] if c[1] is not None and c[2] is not None and c[2] >= c[1] and c[0] < m["close_ts"]]
+    q = [c for c in candles_of(m) if c[1] is not None and c[2] is not None and c[2] >= c[1] and c[0] < m["close_ts"]]
     if not q:
         return
     qt = np.array([c[0] for c in q])
@@ -359,17 +373,26 @@ def market_rows(m, evm, won=None):
 
 def build():
     ms = load_markets()
-    evm = event_mids(ms)
-    X, Y, W, T, S, C = [], [], [], [], [], []
+    by_ev = defaultdict(list)
     for wi, m in enumerate(ms):
-        won = 1.0 if m["result"] == "yes" else 0.0
-        day = datetime.fromtimestamp(m["close_ts"], ET).date().toordinal()
-        for t, x, ys in market_rows(m, evm[m["event"]], won):
-            X.append(x), Y.append(ys), W.append(wi), T.append(t), S.append(m["close_ts"]), C.append(day)
-    o = np.argsort(np.array(T), kind="stable")
-    arr = lambda a, dt: np.array(a, dtype=dt)[o]
-    return (arr(X, np.float32), arr(Y, np.float32), arr(W, np.int64), arr(T, np.int64), arr(S, np.int64),
-            arr(C, np.int64))
+        by_ev[m["event"]].append(wi)
+    parts = []                                       # per event, compact arrays (keeps memory near the final size)
+    for ev, idx in by_ev.items():                    # one event at a time: its mids, then its rows
+        group = [ms[i] for i in idx]
+        evm = event_mids(group)[ev]
+        X, Y, W, T, S, C = [], [], [], [], [], []
+        for wi, m in zip(idx, group):
+            won = 1.0 if m["result"] == "yes" else 0.0
+            day = datetime.fromtimestamp(m["close_ts"], ET).date().toordinal()
+            for t, x, ys in market_rows(m, evm, won):
+                X.append(x), Y.append(ys), W.append(wi), T.append(t), S.append(m["close_ts"]), C.append(day)
+        if T:
+            parts.append((np.array(X, np.float32), np.array(Y, np.float32), np.array(W, np.int64),
+                          np.array(T, np.int64), np.array(S, np.int64), np.array(C, np.int64)))
+    X, Y, W, T, S, C = (np.concatenate([p[k] for p in parts]) for k in range(6))
+    del parts
+    o = np.argsort(T, kind="stable")
+    return X[o], Y[o], W[o], T[o], S[o], C[o]
 
 
 def load_all():
