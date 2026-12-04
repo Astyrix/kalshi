@@ -276,7 +276,7 @@ def load_kalshi(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", choices=["kalshi", "weather", "daily"], default="kalshi")
+    ap.add_argument("--source", choices=["kalshi", "weather", "daily", "all"], default="kalshi")
     ap.add_argument("--rows", default="data/rows-v2-348.pkl")
     ap.add_argument("--val-start", default="2026-07-01")
     ap.add_argument("--hold-start", default="2026-09-16")
@@ -288,9 +288,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
     t0 = time.time()
     Cl = None
-    if a.source in ("weather", "daily"):
+    if a.source in ("weather", "daily", "all"):
         if a.source == "weather":
             from .weather_mass import load_weather as load
+        elif a.source == "all":
+            from .all_mass import load_all as load
         else:
             from .daily_mass import load_daily as load
         X, Y, W, T, Sp, Cl, names, tnames = load()
