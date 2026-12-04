@@ -60,9 +60,14 @@ def parse_utc(s: str) -> int:
 
 def load_nbs(path):
     """target day D -> sorted list of (run_ts, mu, sigma) for TXN at (D+1) 00Z."""
-    out = defaultdict(list)
     with gzip.open(path, "rt") as fh:
-        for r in csv.DictReader(fh):
+        return parse_nbs(csv.DictReader(fh))
+
+
+def parse_nbs(rows):
+    out = defaultdict(list)
+    if True:
+        for r in rows:
             if not r.get("txn") or not r.get("xnd") or not r["ftime"].endswith("00:00:00") or r["ftime"][11:13] != "00":
                 continue
             try:

@@ -7,9 +7,10 @@ minutes earlier (and how it changed), and the station's observations so far.
 Model inputs (bias and spread scale per city) are fitted on Dec-May only, the
 discovery period.
 
-Trades (10 contracts, ask + 1c in, bid - 1c out, Kalshi taker fee each way):
-buy YES or NO, then hold to settlement, or sell after 1 or 6 hours (held to
-settlement when no later quote exists).
+Trades (10 contracts, ask + 1c in (at most 99c), bid - 1c out, Kalshi taker
+fee each way): buy YES or NO, then hold to settlement, or sell after 1 or 6
+hours (held to settlement when no later quote or no bid exists). A side with
+no offer below $1 cannot be bought: that trade is missing (NaN) for the row.
 
 Used by:  python -m kbot.mass_search --source weather
 """
@@ -43,6 +44,17 @@ def fee(p):
     return FEE[p]
 
 
+def entry(ask):
+    """Price paid: ask + 1c, but never above 99c; no trade when the ask is $1 (no offer)."""
+    if ask > 0.99 + 1e-9 or ask <= 0:
+        return math.nan
+    return min(ask + 0.01, 0.99)
+
+
+def fee_n(p):
+    return math.nan if math.isnan(p) else fee(p)
+
+
 def logit(p):
     p = min(max(p, 0.005), 0.995)
     return math.log(p / (1 - p))
@@ -65,6 +77,81 @@ def calibrate(ms, nbs, off):
     res, sig = np.array(res), np.array(sig)
     bias = float(res.mean())
     return bias, float(np.std((res - bias) / sig))
+
+
+def market_rows(m, runs, ats, atf, bias, k, off, evq_event, won=None):
+    """Feature rows (t, x, trades) for one market at each hourly quote. runs: the
+    NBS runs for its day; ats/atf: station readings; evq_event: t -> [(mid, ticker)]
+    for the event's brackets. With won=None (live), trades are not computed."""
+    d = ev_date(m["event"])
+    day0 = int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()) - off
+    q = [c for c in m["candles"] if c[1] is not None and c[2] is not None and c[2] >= c[1] and c[0] < m["close_ts"]]
+    if not q:
+        return
+    qt = np.array([c[0] for c in q])
+    mids = {c[0]: (c[1] + c[2]) / 2 for c in q}
+    cum = 0.0
+    st, fl_, cp = m["strike_type"], m["floor"], m["cap"]
+    stype = {"between": 0, "greater": 1, "less": 2}.get(st)
+    if stype is None:
+        return
+    lo_edge = fl_ - 0.5 if st == "between" else (fl_ + 0.5 if st == "greater" else -math.inf)
+    for i, (t, yb, ya, last, vol) in enumerate(q):
+        cum += vol or 0.0
+        if yb < 0.01 and ya > 0.99:
+            continue
+        r = latest(runs, t)
+        if r is None:
+            continue
+        ri = runs.index(r)
+        mu, sd = r[1] + bias, r[2] * k
+        prev = runs[ri - 1] if ri > 0 else None
+        r24 = latest(runs, r[0] - 24 * 3600 + 1, lag=0)
+        fl = None
+        obs_max = math.nan
+        if t > day0:
+            i0, i1 = np.searchsorted(ats, day0), np.searchsorted(ats, t, side="right")
+            if i1 > i0:
+                obs_max = float(atf[i0:i1].max())
+                fl = round(obs_max) - 1
+        j = np.searchsorted(ats, t, side="right") - 1
+        temp_now = float(atf[j]) - mu if j >= 0 and t - ats[j] <= 3 * 3600 else math.nan
+        p = p_yes(m, mu, sd, fl)
+        p_raw = p_yes(m, r[1], r[2], None)
+        mid = (yb + ya) / 2
+        if st == "between":
+            z = ((fl_ + cp) / 2 - mu) / sd
+        elif st == "greater":
+            z = (fl_ + 0.5 - mu) / sd
+        else:
+            z = (cp - 0.5 - mu) / sd
+        emids = sorted((x[0] for x in evq_event.get(t, [])), reverse=True)
+        rank = emids.index(mid) if mid in emids else math.nan
+        dm = lambda h: mid - mids[t - 3600 * h] if (t - 3600 * h) in mids else math.nan
+        x = [mid, ya - yb, p, p - mid, p_raw - mid, logit(p) - logit(mid), (m["close_ts"] - t) / 3600,
+             (t - day0) / 3600, sd, z, (cp - fl_ + 1) if st == "between" else math.nan, stype,
+             obs_max - mu, (obs_max - lo_edge) if lo_edge > -math.inf and not math.isnan(obs_max) else math.nan,
+             temp_now, dm(1), dm(6), dm(24), math.log1p(vol or 0.0), math.log1p(cum),
+             (r[1] - prev[1]) if prev else math.nan, (r[1] - r24[1]) if r24 else math.nan,
+             (t - r[0]) / 3600, sum(emids) - 1 if emids else math.nan, rank,
+             emids[0] if emids else math.nan, len(emids), d.weekday(),
+             (last - mid) if last is not None else math.nan, (t - m["open_ts"]) / 3600]
+        if won is None:
+            yield t, x, None
+            continue
+        ey, en = entry(ya), entry(round(1 - yb, 4))          # NaN: nobody offering below $1
+        hy, hn = won - ey - fee_n(ey), (1 - won) - en - fee_n(en)
+        ys = [hy, hn]
+        for h in (1, 6):
+            jx = np.searchsorted(qt, t + 3600 * h)
+            if jx < len(q):
+                _, yb2, ya2, *_ = q[jx]
+                xy = yb2 - 0.01 - fee(yb2 - 0.01) - ey - fee_n(ey) if yb2 >= 0.02 else hy
+                xn = (1 - ya2) - 0.01 - fee(1 - ya2 - 0.01) - en - fee_n(en) if ya2 <= 0.98 else hn
+                ys += [xy, xn]
+            else:
+                ys += [hy, hn]
+        yield t, x, ys
 
 
 def build(data="data/weather"):
@@ -93,74 +180,9 @@ def build(data="data/weather"):
             if d not in nbs or not m["candles"] or m["result"] not in ("yes", "no"):
                 continue
             mid_of += 1
-            won = 1.0 if m["result"] == "yes" else 0.0
-            day0 = int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()) - off
-            q = [c for c in m["candles"] if c[1] is not None and c[2] is not None and c[2] >= c[1] and c[0] < m["close_ts"]]
-            if not q:
-                continue
-            qt = np.array([c[0] for c in q])
-            mids = {c[0]: (c[1] + c[2]) / 2 for c in q}
-            cum = 0.0
-            st, fl_, cp = m["strike_type"], m["floor"], m["cap"]
-            stype = {"between": 0, "greater": 1, "less": 2}.get(st)
-            if stype is None:
-                continue
-            lo_edge = fl_ - 0.5 if st == "between" else (fl_ + 0.5 if st == "greater" else -math.inf)
-            hi_edge = cp + 0.5 if st == "between" else (math.inf if st == "greater" else cp - 0.5)
-            for i, (t, yb, ya, last, vol) in enumerate(q):
-                cum += vol or 0.0
-                if yb < 0.01 and ya > 0.99:
-                    continue
-                runs = nbs[d]
-                r = latest(runs, t)
-                if r is None:
-                    continue
-                ri = runs.index(r)
-                mu, sd = r[1] + bias, r[2] * k
-                prev = runs[ri - 1] if ri > 0 else None
-                r24 = latest(runs, r[0] - 24 * 3600 + 1, lag=0)
-                fl = None
-                obs_max = math.nan
-                if t > day0:
-                    i0, i1 = np.searchsorted(ats, day0), np.searchsorted(ats, t, side="right")
-                    if i1 > i0:
-                        obs_max = float(atf[i0:i1].max())
-                        fl = round(obs_max) - 1
-                j = np.searchsorted(ats, t, side="right") - 1
-                temp_now = float(atf[j]) - mu if j >= 0 and t - ats[j] <= 3 * 3600 else math.nan
-                p = p_yes(m, mu, sd, fl)
-                p_raw = p_yes(m, r[1], r[2], None)
-                mid = (yb + ya) / 2
-                if st == "between":
-                    z = ((fl_ + cp) / 2 - mu) / sd
-                elif st == "greater":
-                    z = (fl_ + 0.5 - mu) / sd
-                else:
-                    z = (cp - 0.5 - mu) / sd
-                evq = ev_q[m["event"]].get(t, [])
-                emids = sorted((x[0] for x in evq), reverse=True)
-                rank = emids.index(mid) if mid in emids else math.nan
-                dm = lambda h: mid - mids[t - 3600 * h] if (t - 3600 * h) in mids else math.nan
-                X.append([mid, ya - yb, p, p - mid, p_raw - mid, logit(p) - logit(mid), (m["close_ts"] - t) / 3600,
-                          (t - day0) / 3600, sd, z, (cp - fl_ + 1) if st == "between" else math.nan, stype,
-                          obs_max - mu, (obs_max - lo_edge) if lo_edge > -math.inf and not math.isnan(obs_max) else math.nan,
-                          temp_now, dm(1), dm(6), dm(24), math.log1p(vol or 0.0), math.log1p(cum),
-                          (r[1] - prev[1]) if prev else math.nan, (r[1] - r24[1]) if r24 else math.nan,
-                          (t - r[0]) / 3600, sum(emids) - 1 if emids else math.nan, rank,
-                          emids[0] if emids else math.nan, len(emids), d.weekday(),
-                          (last - mid) if last is not None else math.nan, (t - m["open_ts"]) / 3600])
-                # trades
-                ey, en = min(ya + 0.01, 0.99), min(1 - yb + 0.01, 0.99)
-                hy, hn = won - ey - fee(ey), (1 - won) - en - fee(en)
-                ys = [hy, hn]
-                for h in (1, 6):
-                    jx = np.searchsorted(qt, t + 3600 * h)
-                    if jx < len(q):
-                        _, yb2, ya2, *_ = q[jx]
-                        xy, xn = max(yb2 - 0.01, 0.0), max(1 - ya2 - 0.01, 0.0)
-                        ys += [xy - fee(xy) - ey - fee(ey), xn - fee(xn) - en - fee(en)]
-                    else:
-                        ys += [hy, hn]
+            for t, x, ys in market_rows(m, nbs[d], ats, atf, bias, k, off, ev_q[m["event"]],
+                                        1.0 if m["result"] == "yes" else 0.0):
+                X.append(x)
                 Y.append(ys)
                 W.append(mid_of)
                 T.append(t)

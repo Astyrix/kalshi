@@ -1,0 +1,509 @@
+{
+ "frozen": "2026-12-04",
+ "source": "python -m kbot.mass_search --source weather --val-start 2026-06-01 --hold-start 2026-09-01 --triple-features 40 --prior-holdout-tests 36",
+ "trade": "no_hold",
+ "names": [
+  "mid",
+  "spread",
+  "p_model",
+  "edge",
+  "edge_raw",
+  "logit_edge",
+  "lead_h",
+  "day_h",
+  "sigma",
+  "z_strike",
+  "width",
+  "stype",
+  "obs_max_vs_mu",
+  "obs_max_vs_lo",
+  "temp_now_vs_mu",
+  "dmid_1h",
+  "dmid_6h",
+  "dmid_24h",
+  "vol_1h",
+  "cumvol",
+  "mu_chg_run",
+  "mu_chg_24h",
+  "run_age_h",
+  "overround",
+  "rank_in_event",
+  "fav_mid",
+  "n_brackets",
+  "dow",
+  "last_vs_mid",
+  "age_h"
+ ],
+ "edges": {
+  "mid": [
+   0.005,
+   0.025,
+   0.07,
+   0.185,
+   0.345
+  ],
+  "p_model": [
+   0.011960363691106903,
+   0.09039285237709717,
+   0.14609805042709925,
+   0.2024974865235571,
+   0.2771247993054042
+  ],
+  "edge": [
+   -0.12515817727013628,
+   -0.022885622641069598,
+   -0.003159475200576564,
+   0.0542989355458207,
+   0.13534466262824663
+  ],
+  "edge_raw": [
+   -0.11336537600301588,
+   -0.028425427810177456,
+   -0.0020202367649454446,
+   0.047081279415219564,
+   0.14186503415160562
+  ],
+  "logit_edge": [
+   -1.0320352862389746,
+   -0.27954071265876723,
+   0.0,
+   0.7430341809726054,
+   2.0772507350749416
+  ],
+  "sigma": [
+   1.491347122663315,
+   2.831419365676226,
+   2.98269424532663,
+   3.430918717729609,
+   4.582559580154305
+  ],
+  "z_strike": [
+   -1.3603310562327493,
+   -0.6276829975867031,
+   -0.030996691238850193,
+   0.5801925741641462,
+   1.301587825263399
+  ],
+  "stype": [
+   0.5,
+   1.5
+  ],
+  "obs_max_vs_lo": [
+   -13.5,
+   -8.5,
+   -4.5,
+   -1.5,
+   1.5
+  ],
+  "dmid_6h": [
+   -0.06,
+   -0.019999999999999997,
+   0.0,
+   0.04500000000000004
+  ],
+  "vol_1h": [
+   0.6931471805599453,
+   3.5263605246161616,
+   4.812184355372417,
+   5.814130531825066,
+   6.877296071497429
+  ],
+  "cumvol": [
+   6.073044534100405,
+   7.195187320178709,
+   7.979612830341427,
+   8.726156679156613,
+   9.57073837671504
+  ],
+  "mu_chg_run": [
+   -1.0,
+   0.0,
+   1.0
+  ],
+  "mu_chg_24h": [
+   -1.0,
+   0.0,
+   1.0
+  ],
+  "overround": [
+   -0.0050000000000000044,
+   0.014999999999999902,
+   0.020000000000000018,
+   0.03500000000000014,
+   0.06000000000000005
+  ],
+  "dow": [
+   1.0,
+   2.0,
+   3.0,
+   4.0,
+   5.0
+  ]
+ },
+ "rules": [
+  {
+   "rule": "no_hold when mid in [-inf, 0.025) AND stype in [0.5, 1.5) AND sigma in [-inf, 1.491)",
+   "cols": [
+    "mid",
+    "stype",
+    "sigma"
+   ],
+   "lo": [
+    0,
+    1,
+    0
+   ],
+   "hi": [
+    1,
+    1,
+    0
+   ],
+   "holdout": {
+    "n": 74,
+    "net": 6.66,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 59,
+    "t": 20.2
+   }
+  },
+  {
+   "rule": "no_hold when mid in [-inf, 0.025) AND dmid_6h in [0, 0.045) AND z_strike in [1.302, +inf)",
+   "cols": [
+    "mid",
+    "dmid_6h",
+    "z_strike"
+   ],
+   "lo": [
+    0,
+    3,
+    5
+   ],
+   "hi": [
+    1,
+    3,
+    5
+   ],
+   "holdout": {
+    "n": 518,
+    "net": 36.62,
+    "mean_c": 0.707,
+    "win": 0.998,
+    "clusters": 93,
+    "t": 3.74
+   }
+  },
+  {
+   "rule": "no_hold when mid in [0.005, 0.025) AND vol_1h in [0.6931, 3.526) AND sigma in [-inf, 2.831)",
+   "cols": [
+    "mid",
+    "vol_1h",
+    "sigma"
+   ],
+   "lo": [
+    1,
+    1,
+    0
+   ],
+   "hi": [
+    1,
+    1,
+    1
+   ],
+   "holdout": {
+    "n": 660,
+    "net": 59.4,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 93,
+    "t": 17.91
+   }
+  },
+  {
+   "rule": "no_hold when logit_edge in [-1.032, 0.743) AND p_model in [-inf, 0.01196) AND mu_chg_run in [-1, 1)",
+   "cols": [
+    "logit_edge",
+    "p_model",
+    "mu_chg_run"
+   ],
+   "lo": [
+    1,
+    0,
+    1
+   ],
+   "hi": [
+    3,
+    0,
+    2
+   ],
+   "holdout": {
+    "n": 74,
+    "net": 6.66,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 53,
+    "t": 16.96
+   }
+  },
+  {
+   "rule": "no_hold when mid in [-inf, 0.025) AND cumvol in [-inf, 6.073) AND sigma in [-inf, 2.831)",
+   "cols": [
+    "mid",
+    "cumvol",
+    "sigma"
+   ],
+   "lo": [
+    0,
+    0,
+    0
+   ],
+   "hi": [
+    1,
+    0,
+    1
+   ],
+   "holdout": {
+    "n": 591,
+    "net": 53.19,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 92,
+    "t": 16.4
+   }
+  },
+  {
+   "rule": "no_hold when mid in [-inf, 0.025) AND cumvol in [-inf, 6.073) AND z_strike in [-inf, -1.36)",
+   "cols": [
+    "mid",
+    "cumvol",
+    "z_strike"
+   ],
+   "lo": [
+    0,
+    0,
+    0
+   ],
+   "hi": [
+    1,
+    0,
+    0
+   ],
+   "holdout": {
+    "n": 478,
+    "net": 43.02,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 92,
+    "t": 21.96
+   }
+  },
+  {
+   "rule": "no_hold when mid in [-inf, 0.025) AND logit_edge in [-inf, 0) AND cumvol in [-inf, 6.073)",
+   "cols": [
+    "mid",
+    "logit_edge",
+    "cumvol"
+   ],
+   "lo": [
+    0,
+    0,
+    0
+   ],
+   "hi": [
+    1,
+    2,
+    0
+   ],
+   "holdout": {
+    "n": 307,
+    "net": 27.63,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 87,
+    "t": 14.66
+   }
+  },
+  {
+   "rule": "no_hold when mid in [0.005, 0.025) AND p_model in [-inf, 0.01196) AND cumvol in [-inf, 6.073)",
+   "cols": [
+    "mid",
+    "p_model",
+    "cumvol"
+   ],
+   "lo": [
+    1,
+    0,
+    0
+   ],
+   "hi": [
+    1,
+    0,
+    0
+   ],
+   "holdout": {
+    "n": 243,
+    "net": 21.87,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 82,
+    "t": 12.86
+   }
+  },
+  {
+   "rule": "no_hold when mid in [0.005, 0.025) AND edge in [-inf, -0.003159) AND cumvol in [-inf, 6.073)",
+   "cols": [
+    "mid",
+    "edge",
+    "cumvol"
+   ],
+   "lo": [
+    1,
+    0,
+    0
+   ],
+   "hi": [
+    1,
+    2,
+    0
+   ],
+   "holdout": {
+    "n": 247,
+    "net": 22.23,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 84,
+    "t": 12.89
+   }
+  },
+  {
+   "rule": "no_hold when mid in [-inf, 0.025) AND stype in [0.5, 1.5) AND mu_chg_24h in [-inf, -1)",
+   "cols": [
+    "mid",
+    "stype",
+    "mu_chg_24h"
+   ],
+   "lo": [
+    0,
+    1,
+    0
+   ],
+   "hi": [
+    1,
+    1,
+    0
+   ],
+   "holdout": {
+    "n": 90,
+    "net": 8.1,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 64,
+    "t": 18.44
+   }
+  },
+  {
+   "rule": "no_hold when mid in [0.005, 0.025) AND p_model in [-inf, 0.01196) AND dmid_6h in [-0.06, -0.02)",
+   "cols": [
+    "mid",
+    "p_model",
+    "dmid_6h"
+   ],
+   "lo": [
+    1,
+    0,
+    1
+   ],
+   "hi": [
+    1,
+    0,
+    1
+   ],
+   "holdout": {
+    "n": 56,
+    "net": 5.04,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 37,
+    "t": 12.59
+   }
+  },
+  {
+   "rule": "no_hold when p_model in [-inf, 0.01196) AND obs_max_vs_lo in [-inf, -13.5) AND edge_raw in [-0.02843, +inf)",
+   "cols": [
+    "p_model",
+    "obs_max_vs_lo",
+    "edge_raw"
+   ],
+   "lo": [
+    0,
+    0,
+    2
+   ],
+   "hi": [
+    0,
+    0,
+    5
+   ],
+   "holdout": {
+    "n": 60,
+    "net": 5.4,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 43,
+    "t": 13.87
+   }
+  },
+  {
+   "rule": "no_hold when mid in [0.005, 0.025) AND logit_edge in [-inf, -1.032) AND dow in [5, +inf)",
+   "cols": [
+    "mid",
+    "logit_edge",
+    "dow"
+   ],
+   "lo": [
+    1,
+    0,
+    5
+   ],
+   "hi": [
+    1,
+    0,
+    5
+   ],
+   "holdout": {
+    "n": 87,
+    "net": 7.83,
+    "mean_c": 0.9,
+    "win": 1.0,
+    "clusters": 26,
+    "t": 8.71
+   }
+  },
+  {
+   "rule": "no_hold when mid in [0.005, 0.025) AND overround in [0.02, 0.06) AND cumvol in [-inf, 6.073)",
+   "cols": [
+    "mid",
+    "overround",
+    "cumvol"
+   ],
+   "lo": [
+    1,
+    3,
+    0
+   ],
+   "hi": [
+    1,
+    4,
+    0
+   ],
+   "holdout": {
+    "n": 1271,
+    "net": 94.39,
+    "mean_c": 0.743,
+    "win": 0.998,
+    "clusters": 93,
+    "t": 6.47
+   }
+  }
+ ]
+}

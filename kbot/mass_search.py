@@ -95,16 +95,17 @@ def score_combo(cols):
     for c, s in zip(cols, shape):
         idx = idx * s + Bd[:, c]
     size = int(np.prod(shape))
-    cnt = np.bincount(idx, minlength=size).reshape(shape).astype(np.float64)
     nT = Yt.shape[0]
     S = np.empty((nT,) + tuple(shape))
     Q = np.empty_like(S)
+    N = np.empty_like(S)                               # rows where the trade exists, per trade
     for t in range(nT):
         y = Yt[t]
         S[t] = np.bincount(idx, weights=y, minlength=size).reshape(shape)
         Q[t] = np.bincount(idx, weights=G["Yt2"][t], minlength=size).reshape(shape)
-    sl = tuple(slice(0, kk) for kk in k)               # drop NaN bins
-    cnt, S, Q = cnt[sl], S[(slice(None),) + sl], Q[(slice(None),) + sl]
+        N[t] = np.bincount(idx, weights=G["Vt"][t], minlength=size).reshape(shape)
+    sl = (slice(None),) + tuple(slice(0, kk) for kk in k)   # drop NaN bins
+    N, S, Q = N[sl], S[sl], Q[sl]
 
     def prefix(a, lead):
         p = a
@@ -113,7 +114,7 @@ def score_combo(cols):
         pad = [(0, 0)] * lead + [(1, 0)] * (a.ndim - lead)
         return np.pad(p, pad)
 
-    Pc, Ps, Pq = prefix(cnt, 0), prefix(S, 1), prefix(Q, 1)
+    Pc, Ps, Pq = prefix(N, 1), prefix(S, 1), prefix(Q, 1)
     R = [ranges(kk) for kk in k]
     dims = len(k)
 
@@ -126,24 +127,24 @@ def score_combo(cols):
             out = out + sign * (P[(slice(None),) * lead + sel])
         return out
 
-    C = boxsum(Pc, 0)
+    C = boxsum(Pc, 1)
     Ss = boxsum(Ps, 1)
     Qs = boxsum(Pq, 1)
     ok = C >= MIN_ROWS
     # a box whose range is full on some dim is a lower-order box: skip (scored by that combo)
     for i in range(dims):
         full = (R[i][0] == 0) & (R[i][1] == k[i] - 1)
-        shp = [1] * dims
-        shp[i] = -1
+        shp = [1] * (dims + 1)
+        shp[i + 1] = -1
         ok &= ~full.reshape(shp)
     if not ok.any():
         return []
     Cn = np.where(ok, C, 1.0)
     out = []
     for t in range(nT):
-        m = Ss[t] / Cn
-        v = np.maximum(Qs[t] / Cn - m * m, 1e-12)
-        tt = np.where(ok & (m > 0), m / np.sqrt(v / Cn), -np.inf)
+        m = Ss[t] / Cn[t]
+        v = np.maximum(Qs[t] / Cn[t] - m * m, 1e-12)
+        tt = np.where(ok[t] & (m > 0), m / np.sqrt(v / Cn[t]), -np.inf)
         flat = tt.ravel()
         top = min(G["per_combo"], int(np.isfinite(flat).sum()))
         if top == 0:
@@ -151,7 +152,7 @@ def score_combo(cols):
         best = np.argpartition(-flat, top - 1)[:top]
         for b in best:
             pos = np.unravel_index(b, tt.shape)
-            out.append((float(flat[b]), float(m[pos]), int(C[pos]), t, tuple(cols),
+            out.append((float(flat[b]), float(m[pos]), int(C[(t,) + pos]), t, tuple(cols),
                         tuple(int(R[i][0][pos[i]]) for i in range(dims)),
                         tuple(int(R[i][1][pos[i]]) for i in range(dims))))
     return out
@@ -175,7 +176,7 @@ def strategy_stats(Bn, Y, W, rows, cand, C=None):
     t-stat over markets, or over clusters (e.g. event days) when C is given:
     trades in one cluster are summed first, since they share one outcome."""
     t_, _, _, tgt, cols, lo, hi = cand
-    m = box_mask(Bn, cols, lo, hi, rows)
+    m = box_mask(Bn, cols, lo, hi, rows) & ~np.isnan(Y[rows, tgt])   # only rows where the trade exists
     r = rows[m]
     if len(r) == 0:
         return dict(n=0, net=0.0, mean_c=0.0, t=0.0, win=0.0)
@@ -224,6 +225,7 @@ def single_excess(Bd, Yd, nb, usable):
     """Per feature: the best excess t (box mean vs the trade's overall mean) over
     its single-feature ranges and all trades, on discovery rows. Used only to pick
     which features get the full triple search, so it ranks information, not profit."""
+    Yd = np.nan_to_num(Yd)
     mu, sd = Yd.mean(0), Yd.std(0)
     out = {}
     for j in usable:
@@ -261,12 +263,12 @@ def load_kalshi(path):
     known = np.array([res[r["tickers"][w]] in ("yes", "no") for w in W])
     hold = []
     for side, ask, won in (("up", Aq, won_up), ("dn", 1 - Bq, 1 - won_up)):
-        entry = np.minimum(ask + 0.01, 0.99)
-        fee = np.array([taker_fee(e, 10) for e in entry])
+        entry = np.where(ask > 0.99 + 1e-9, np.nan, np.minimum(ask + 0.01, 0.99))   # no offer below $1: no trade
+        fee = np.array([taker_fee(e, 10) if e == e else np.nan for e in entry])
         hold.append(won - entry - fee)
         tnames.append(f"{side}_hold")
     Y = np.concatenate([Y, np.stack(hold, axis=1)], axis=1)
-    keep = known & ~np.isnan(Y).any(axis=1)
+    keep = known & ~np.isnan(Y[:, :-2]).any(axis=1)
     o = np.argsort(T[keep], kind="stable")
     sel = np.flatnonzero(keep)[o]
     return X[sel], Y[sel], W[sel], T[sel], names, tnames
@@ -289,7 +291,7 @@ def main(argv=None):
     if a.source == "weather":
         from .weather_mass import load_weather
         X, Y, W, T, Sp, Cl, names, tnames = load_weather()
-        keep = ~np.isnan(Y).any(axis=1)
+        keep = ~np.isnan(Y).all(axis=1)
         X, Y, W, T, Sp, Cl = X[keep], Y[keep], W[keep], T[keep], Sp[keep], Cl[keep]
     else:
         X, Y, W, T, names, tnames = load_kalshi(a.rows)
@@ -303,8 +305,9 @@ def main(argv=None):
     print(f"rows {len(T)}: discovery {len(disc)}, validation {len(val)}, holdout {len(hold)}; "
           f"{len(names)} features, {len(tnames)} trades; loaded in {time.time() - t0:.0f}s", flush=True)
 
-    Yt = np.ascontiguousarray(Y[disc].T)
-    state = dict(Bd=np.ascontiguousarray(Bn[disc]), Yt=Yt, Yt2=Yt * Yt, nb=nb, per_combo=8)
+    Vt = np.ascontiguousarray(~np.isnan(Y[disc].T), dtype=np.float64)    # 0 where the trade cannot be made
+    Yt = np.ascontiguousarray(np.nan_to_num(Y[disc].T))
+    state = dict(Bd=np.ascontiguousarray(Bn[disc]), Yt=Yt, Yt2=Yt * Yt, Vt=Vt, nb=nb, per_combo=8)
     G.update(state)
     usable = [j for j in range(len(names)) if nb[j] >= 2]
 
@@ -376,7 +379,9 @@ def main(argv=None):
         p = 0.5 * math.erfc(sh["t"] / math.sqrt(2)) if sh["n"] > 1 else 1.0
         pv.append(p)
         out_rows.append(dict(rule=describe(c, names, edges, tnames), discovery=sd, validation=sv, holdout=sh,
-                             holdout_p_one_sided=round(p, 5)))
+                             holdout_p_one_sided=round(p, 5),
+                             box=dict(trade=int(c[3]), cols=[int(x) for x in c[4]], lo=[int(x) for x in c[5]],
+                                      hi=[int(x) for x in c[6]])))
     ok = holm(np.array(pv), prior=a.prior_holdout_tests) if pv else []
     for r_, o in zip(out_rows, ok):
         r_["passes_holm"] = bool(o) and r_["holdout"]["net"] > 0
@@ -384,6 +389,7 @@ def main(argv=None):
                    holdout_rows=len(hold), kept_after_discovery=len(kept), passed_validation=len(passed),
                    sent_to_holdout=len(final), passed_holdout=int(sum(r_["passes_holm"] for r_ in out_rows)),
                    splits=dict(validation_start=a.val_start, holdout_start=a.hold_start), finalists=out_rows,
+                   names=names, trades=tnames, edges=edges,
                    seconds=round(time.time() - t0))
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(summary, indent=1))
