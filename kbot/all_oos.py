@@ -35,7 +35,17 @@ Test, once:
 Nothing is tuned on this data; a failing rule is reported as failing and its
 forward paper test keeps running unchanged.
 
+Listing note (added before any candle or price was fetched): the historical
+listing ignores min_close_ts and runs newest-OPENED first, so the global pass
+was stopped once it reached markets opened 2026-06-14 (in-window share near 0).
+Markets opened earlier that close in the window (long-lived: elections, awards)
+are then found per series ("list2"): every series not excluded, except busy
+short-lived ones (50+ markets listed, none open 14 days or more), paged until a
+whole page closed before the window and opened before 2026-06-14, at most 60
+pages. The universe definition above is unchanged.
+
   python -m kbot.all_oos list
+  python -m kbot.all_oos list2
   python -m kbot.all_oos fetch --part 0/2      # and --part 1/2, separate files
   python -m kbot.all_oos run
 """
@@ -103,6 +113,54 @@ def list_markets():
             print(f"  {pages} pages, kept {n} ({time.time() - t0:.0f}s)", flush=True)
 
 
+def list_series():
+    """Per-series pass for markets opened before the global pass stopped (see the listing note)."""
+    cats = json.loads(Path("data/allk/series.json").read_text())
+    span, cnt, known = defaultdict(float), defaultdict(int), set()
+    with gzip.open(DATA / "markets.jsonl.gz", "rt") as fh:
+        for l in fh:
+            m = json.loads(l)
+            cnt[m["series"]] += 1
+            known.add(m["ticker"])
+            span[m["series"]] = max(span[m["series"]], (m["close_ts"] - m["open_ts"]) / 86400)
+    todo = sorted(s for s in cats if not excluded(s) and not (cnt[s] >= 50 and span[s] < 14))
+    state = DATA / "list2_done.json"
+    done = set(json.loads(state.read_text())) if state.exists() else set()
+    todo = [s for s in todo if s not in done]
+    print(f"list2: {len(todo)} series to scan ({len(done)} done)", flush=True)
+    lo, stop_open = ts(MIN_CLOSE), ts("2026-06-14")
+    cl, t0, added = Slow(0.25), time.time(), 0
+    for i, s in enumerate(todo):
+        cursor, rows = None, []
+        for _ in range(60):
+            p = {"series_ticker": s, "limit": 1000}
+            if cursor:
+                p["cursor"] = cursor
+            d = cl.get("historical/markets", p) or {}
+            ms = d.get("markets") or []
+            for m in ms:
+                if m["ticker"] in known or m.get("result") not in ("yes", "no") or m["event_ticker"].startswith("KXMVE"):
+                    continue
+                known.add(m["ticker"])
+                rows.append(dict(ticker=m["ticker"], event=m["event_ticker"], series=s,
+                                 strike_type=m.get("strike_type"), open_ts=ts(m["open_time"]),
+                                 close_ts=ts(m["close_time"]), result=m["result"],
+                                 pls=m.get("price_level_structure")))
+            cursor = d.get("cursor")
+            if not cursor or not ms or all(ts(m["close_time"]) < lo and ts(m["open_time"]) < stop_open for m in ms):
+                break
+        if rows:
+            with gzip.open(DATA / "markets_extra.jsonl.gz", "at") as fh:
+                for r in rows:
+                    fh.write(json.dumps(r) + "\n")
+            added += len(rows)
+        done.add(s)
+        if i % 200 == 0 or i == len(todo) - 1:
+            state.write_text(json.dumps(sorted(done)))
+            print(f"  list2 {i + 1}/{len(todo)} series, {added} markets added ({time.time() - t0:.0f}s)", flush=True)
+    print(f"list2 done: {added} markets added", flush=True)
+
+
 def selected():
     """The declared universe: [(group, market dict)], whole events, SHA-1 order, caps and budgets."""
     cache = DATA / "selected.jsonl.gz"
@@ -113,14 +171,17 @@ def selected():
     lo, hi = ts(MIN_CLOSE), ts(MAX_CLOSE)
 
     def markets():
-        with gzip.open(DATA / "markets.jsonl.gz", "rt") as fh:
-            for l in fh:
-                try:
-                    m = json.loads(l)
-                except ValueError:
-                    continue
-                if lo <= m["close_ts"] < hi:
-                    yield m
+        for name in ("markets.jsonl.gz", "markets_extra.jsonl.gz"):
+            if not (DATA / name).exists():
+                continue
+            with gzip.open(DATA / name, "rt") as fh:
+                for l in fh:
+                    try:
+                        m = json.loads(l)
+                    except ValueError:
+                        continue
+                    if lo <= m["close_ts"] < hi:
+                        yield m
 
     # pass 1, compact: per event its series, its distinct tickers, and whether any market has sub-cent ticks
     ev = {}
@@ -271,11 +332,13 @@ def _group(tr, k):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["list", "fetch", "run"])
+    ap.add_argument("cmd", choices=["list", "list2", "fetch", "run"])
     ap.add_argument("--part", default="0/1")
     a = ap.parse_args()
     if a.cmd == "list":
         list_markets()
+    elif a.cmd == "list2":
+        list_series()
     elif a.cmd == "fetch":
         k, n = map(int, a.part.split("/"))
         fetch(k, n)
