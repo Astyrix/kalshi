@@ -154,10 +154,10 @@ def market_rows(m, runs, ats, atf, bias, k, off, evq_event, won=None):
         yield t, x, ys
 
 
-def build(data="data/weather"):
+def build(data="data/weather", cities=CITIES):
     X, Y, W, T, S, C = [], [], [], [], [], []
     mid_of = 0
-    for ci, (series, (stn, _lat, _lon, tz)) in enumerate(CITIES.items()):
+    for ci, (series, (stn, _lat, _lon, tz)) in enumerate(cities.items()):
         mp, nb, apth = (Path(data) / f"{series}.jsonl.gz", Path(data) / "wx" / f"{stn}_NBS.csv.gz",
                         Path(data) / "wx" / f"{stn}_asos.csv.gz")
         if not (mp.exists() and nb.exists() and apth.exists()):

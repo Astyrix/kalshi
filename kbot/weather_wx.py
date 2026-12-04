@@ -36,15 +36,15 @@ def months(a: date, b: date):
         y, m = n.year, n.month
 
 
-def get(s, url, params, tries=6):
+def get(s, url, params, tries=8):
     for k in range(tries):
         try:
-            r = s.get(url, params=params, timeout=120)
-            if r.status_code == 200:
+            r = s.get(url, params=params, timeout=300)
+            if r.status_code == 200 and "Too many requests" not in r.text[:200]:
                 return r.text
         except requests.RequestException:
             pass
-        time.sleep(5 * (k + 1))
+        time.sleep(15 * (k + 1))
     raise RuntimeError(f"IEM failed: {url} {params}")
 
 
@@ -54,12 +54,16 @@ def main(argv=None):
     ap.add_argument("--end", default="2026-12-04")
     ap.add_argument("--out", default="data/weather/wx")
     a = ap.parse_args(argv)
-    out = Path(a.out)
+    fetch(CITIES, a.start, a.end, a.out)
+
+
+def fetch(cities, start, end, out):
+    out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     s = requests.Session()
     s.headers["User-Agent"] = "kbot-research/0.1"
-    st, en = date.fromisoformat(a.start), date.fromisoformat(a.end)
-    for series, (stn, *_rest) in CITIES.items():
+    st, en = date.fromisoformat(start), date.fromisoformat(end)
+    for series, (stn, *_rest) in cities.items():
         for model in ("NBS", "GFS"):
             path = out / f"{stn}_{model}.csv.gz"
             if path.exists():
@@ -88,7 +92,7 @@ def main(argv=None):
             with gzip.open(path, "wt") as fh:
                 fh.write(txt)
             print(f"{stn} asos: {txt.count(chr(10))} rows", flush=True)
-            time.sleep(1.0)
+            time.sleep(10.0)
 
 
 if __name__ == "__main__":

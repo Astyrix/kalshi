@@ -42,7 +42,8 @@ import numpy as np
 from .strategy import taker_fee
 from .weather_data import CITIES
 
-STD_OFFSET = {"America/New_York": -5, "America/Chicago": -6, "America/Denver": -7, "America/Los_Angeles": -8}
+STD_OFFSET = {"America/New_York": -5, "America/Chicago": -6, "America/Denver": -7, "America/Phoenix": -7,
+              "America/Los_Angeles": -8}
 MON = {m: i for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
 EDGES = (0.03, 0.05, 0.10, 0.15)
 CAL_END = date(2026, 6, 1)
