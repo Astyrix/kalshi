@@ -113,8 +113,9 @@ def list_markets():
             print(f"  {pages} pages, kept {n} ({time.time() - t0:.0f}s)", flush=True)
 
 
-def list_series():
-    """Per-series pass for markets opened before the global pass stopped (see the listing note)."""
+def list_series(part=0, parts=1):
+    """Per-series pass for markets opened before the global pass stopped (see the listing note).
+    Part k of n scans every n-th remaining series into its own files (parts never share a file)."""
     cats = json.loads(Path("data/allk/series.json").read_text())
     span, cnt, known = defaultdict(float), defaultdict(int), set()
     with gzip.open(DATA / "markets.jsonl.gz", "rt") as fh:
@@ -124,10 +125,20 @@ def list_series():
             known.add(m["ticker"])
             span[m["series"]] = max(span[m["series"]], (m["close_ts"] - m["open_ts"]) / 86400)
     todo = sorted(s for s in cats if not excluded(s) and not (cnt[s] >= 50 and span[s] < 14))
-    state = DATA / "list2_done.json"
-    done = set(json.loads(state.read_text())) if state.exists() else set()
-    todo = [s for s in todo if s not in done]
-    print(f"list2: {len(todo)} series to scan ({len(done)} done)", flush=True)
+    done = set()
+    for fp in DATA.glob("list2_done*.json"):
+        done |= set(json.loads(fp.read_text()))
+    for fp in DATA.glob("markets_extra*.jsonl.gz"):
+        try:
+            with gzip.open(fp, "rt") as fh:
+                for l in fh:
+                    known.add(json.loads(l)["ticker"])
+        except (EOFError, OSError, ValueError):
+            pass
+    todo = [s for s in todo if s not in done][part::parts]
+    state, out = DATA / f"list2_done_{part}.json", DATA / f"markets_extra_{part}.jsonl.gz"
+    mine = set(json.loads(state.read_text())) if state.exists() else set()
+    print(f"list2 part {part}/{parts}: {len(todo)} series to scan ({len(done)} done)", flush=True)
     lo, stop_open = ts(MIN_CLOSE), ts("2026-06-14")
     cl, t0, added = Slow(0.25), time.time(), 0
     for i, s in enumerate(todo):
@@ -150,13 +161,13 @@ def list_series():
             if not cursor or not ms or all(ts(m["close_time"]) < lo and ts(m["open_time"]) < stop_open for m in ms):
                 break
         if rows:
-            with gzip.open(DATA / "markets_extra.jsonl.gz", "at") as fh:
+            with gzip.open(out, "at") as fh:
                 for r in rows:
                     fh.write(json.dumps(r) + "\n")
             added += len(rows)
-        done.add(s)
+        mine.add(s)
         if i % 200 == 0 or i == len(todo) - 1:
-            state.write_text(json.dumps(sorted(done)))
+            state.write_text(json.dumps(sorted(mine)))
             print(f"  list2 {i + 1}/{len(todo)} series, {added} markets added ({time.time() - t0:.0f}s)", flush=True)
     print(f"list2 done: {added} markets added", flush=True)
 
@@ -171,10 +182,8 @@ def selected():
     lo, hi = ts(MIN_CLOSE), ts(MAX_CLOSE)
 
     def markets():
-        for name in ("markets.jsonl.gz", "markets_extra.jsonl.gz"):
-            if not (DATA / name).exists():
-                continue
-            with gzip.open(DATA / name, "rt") as fh:
+        for fp in [DATA / "markets.jsonl.gz"] + sorted(DATA.glob("markets_extra*.jsonl.gz")):
+            with gzip.open(fp, "rt") as fh:
                 for l in fh:
                     try:
                         m = json.loads(l)
@@ -338,7 +347,8 @@ if __name__ == "__main__":
     if a.cmd == "list":
         list_markets()
     elif a.cmd == "list2":
-        list_series()
+        k, n = map(int, a.part.split("/"))
+        list_series(k, n)
     elif a.cmd == "fetch":
         k, n = map(int, a.part.split("/"))
         fetch(k, n)
