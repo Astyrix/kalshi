@@ -15,7 +15,7 @@ Kalshi does not flag; it is logged as "yes_if_exhaustive" only, never counted.)
 
 For each open mutually exclusive event (no multivariate combos), from the
 listing's best YES bid and its size:
-* the basket size is the smallest bid size among its legs;
+* q contracts on every leg whose bid shows at least q, for the q that pays best;
 * the profit uses Kalshi's exact rounded fee per order;
 * a positive basket is re-priced from each leg's order book.
 Also kept: each event's sum of YES bids and of YES asks, to see how close
@@ -65,15 +65,17 @@ def basket(ms):
         c = round(1 - yb, 4)
         if yb - 0.07 * c * (1 - c) > 0:
             legs.append((m["ticker"], c, sz))
-    if len(legs) < 2:
-        return None
-    q = int(min(sz for *_, sz in legs))
-    if q <= 0:
-        return None
-    paid = sum(q * (c + taker_fee(c, q)) for _, c, _ in legs)
-    return dict(legs=len(legs), qty=q, cost_usd=round(paid, 4), worst_payout=q * (len(legs) - 1),
-                edge_usd=round(q * (len(legs) - 1) - paid, 4), tickers=[t for t, *_ in legs],
-                no_prices=[c for _, c, _ in legs])
+    best = None
+    for q in sorted({int(sz) for *_, sz in legs if sz >= 1}):    # q contracts on every leg showing at least q
+        s = [l for l in legs if l[2] >= q]
+        if len(s) < 2:
+            break
+        paid = sum(q * (c + taker_fee(c, q)) for _, c, _ in s)
+        edge = q * (len(s) - 1) - paid
+        if best is None or edge > best["edge_usd"]:
+            best = dict(legs=len(s), qty=q, cost_usd=round(paid, 4), worst_payout=q * (len(s) - 1),
+                        edge_usd=round(edge, 4), tickers=[t for t, *_ in s], no_prices=[c for _, c, _ in s])
+    return best
 
 
 def confirm(cl, b):
