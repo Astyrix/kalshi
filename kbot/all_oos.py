@@ -110,32 +110,48 @@ def selected():
         with gzip.open(cache, "rt") as fh:
             return [json.loads(l) for l in fh]
     cats = json.loads(Path("data/allk/series.json").read_text())
-    ev = defaultdict(dict)
-    with gzip.open(DATA / "markets.jsonl.gz", "rt") as fh:
-        for l in fh:
-            try:
-                m = json.loads(l)
-            except ValueError:
-                continue
-            if MIN_CLOSE <= datetime.fromtimestamp(m["close_ts"], timezone.utc).strftime("%Y-%m-%d") < MAX_CLOSE:
-                ev[m["event"]][m["ticker"]] = m
+    lo, hi = ts(MIN_CLOSE), ts(MAX_CLOSE)
+
+    def markets():
+        with gzip.open(DATA / "markets.jsonl.gz", "rt") as fh:
+            for l in fh:
+                try:
+                    m = json.loads(l)
+                except ValueError:
+                    continue
+                if lo <= m["close_ts"] < hi:
+                    yield m
+
+    # pass 1, compact: per event its series, its distinct tickers, and whether any market has sub-cent ticks
+    ev = {}
+    for m in markets():
+        e = ev.setdefault(m["event"], [m["series"], set(), False])
+        e[1].add(m["ticker"])
+        e[2] = e[2] or m.get("pls") != "linear_cent"
     sha = lambda e: hashlib.sha1(e.encode()).hexdigest()
-    out = []
+    pick = {}
     for g in ("A", "B"):
         per_series, total = defaultdict(int), 0
         for e in sorted(ev, key=sha):
-            ms = list(ev[e].values())
-            s = ms[0]["series"]
+            s, tks, subcent = ev[e]
             grp = CAT_GROUP.get(cats.get(s), 5)
             if g == "A" and grp != 1:
                 continue
-            if g == "B" and (grp == 1 or all(m.get("pls") == "linear_cent" for m in ms)):
+            if g == "B" and (grp == 1 or not subcent):
                 continue
-            if per_series[s] + len(ms) > CAP or total + len(ms) > BUDGET[g]:
+            if per_series[s] + len(tks) > CAP or total + len(tks) > BUDGET[g]:
                 continue
-            per_series[s] += len(ms)
-            total += len(ms)
-            out += [dict(m, group=g, cat=grp) for m in ms]
+            per_series[s] += len(tks)
+            total += len(tks)
+            pick[e] = (g, grp)
+    del ev
+    # pass 2: the chosen events' markets only
+    out, seen = [], set()
+    for m in markets():
+        if m["event"] in pick and m["ticker"] not in seen:
+            seen.add(m["ticker"])
+            g, grp = pick[m["event"]]
+            out.append(dict(m, group=g, cat=grp))
     with gzip.open(cache, "wt") as fh:
         for m in out:
             fh.write(json.dumps(m) + "\n")
