@@ -1,0 +1,267 @@
+"""Backward out-of-sample test of the 2 frozen all-category tail-NO rules.
+
+Declared 2026-12-04, after the rules were frozen (kbot/all_rules.json) and
+before any of this data was downloaded or looked at (only the endpoint and the
+listing page format were probed).
+
+The search used markets closing 2026-10-06 to 2026-12-04. Markets that closed
+earlier never entered it, so they are an independent test of the two rules
+going backward in time. Kalshi serves them from its historical endpoints
+(listing with close-time filters; one candlestick request per market).
+
+Universe: settled yes/no markets with close time 2026-07-01 00:00 to
+2026-10-05 00:00 UTC, no multivariate combos, not in the search's EXCLUDE set
+or prefixes, in one of two groups:
+* A: series in category group 1 (Politics, Elections, World), the only
+  category rule 0 can fire in;
+* B: any other category, only events with at least one market whose price
+  structure is not "linear_cent" (a 1c-tick market cannot quote a spread
+  under 1c, which rule 1 requires; float32 1c is the bin edge itself).
+In each group: whole events, at most 4,000 markets per series, events taken in
+order of the SHA-1 of the event ticker (blind to prices and outcomes), and at
+most BUDGET[group] markets in total, events again in SHA-1 order.
+
+Data, rows, features, trade and costs: exactly kbot.all_mass (hourly candles
+over the last 169 hours, rows at the declared hours-left points, NO bought at
+ask + 1c, at most 99c, taker fee on 10 contracts, held to settlement), binned
+as float32 with the frozen edges in kbot/all_rules.json.
+
+Test, once:
+* each rule: one trade per market (its first qualifying row in time), profit
+  summed per close day (ET), t over days, one-sided p from the normal;
+* a rule passes if its mean is above 0 and it survives Holm at 5% over the 2
+  rules;
+* also reported: trades, losses, net, worst day, by month and by category.
+Nothing is tuned on this data; a failing rule is reported as failing and its
+forward paper test keeps running unchanged.
+
+  python -m kbot.all_oos list
+  python -m kbot.all_oos fetch --part 0/2      # and --part 1/2, separate files
+  python -m kbot.all_oos run
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import math
+import time
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+from .all_mass import CAT_GROUP, ET, NAMES, Slow, event_mids, excluded, market_rows, series_of, ts
+from .weather_data import f
+from .weather_paper import in_box
+
+DATA = Path("data/allk_oos")
+MIN_CLOSE, MAX_CLOSE = "2026-07-01", "2026-10-05"
+CAP = 4000
+BUDGET = {"A": 150_000, "B": 60_000}
+RULES = Path(__file__).with_name("all_rules.json")
+
+
+def list_markets():
+    DATA.mkdir(parents=True, exist_ok=True)
+    cl = Slow(0.35)
+    out, state = DATA / "markets.jsonl.gz", DATA / "list_cursor.json"
+    cursor, n, pages = None, 0, 0
+    if state.exists():
+        st = json.loads(state.read_text())
+        if st.get("done"):
+            print("listing already complete")
+            return
+        cursor, n = st["cursor"], st["n"]
+    t0 = time.time()
+    while True:
+        pages += 1
+        p = {"min_close_ts": ts(MIN_CLOSE), "max_close_ts": ts(MAX_CLOSE), "limit": 1000, "mve_filter": "exclude"}
+        if cursor:
+            p["cursor"] = cursor
+        d = cl.get("historical/markets", p)
+        ms = d.get("markets") or []
+        with gzip.open(out, "at") as fh:
+            for m in ms:
+                s = series_of(m["event_ticker"])
+                if excluded(s) or m.get("result") not in ("yes", "no"):
+                    continue
+                fh.write(json.dumps(dict(
+                    ticker=m["ticker"], event=m["event_ticker"], series=s, strike_type=m.get("strike_type"),
+                    open_ts=ts(m["open_time"]), close_ts=ts(m["close_time"]), result=m["result"],
+                    pls=m.get("price_level_structure"))) + "\n")
+                n += 1
+        cursor = d.get("cursor")
+        done = not cursor or not ms
+        state.write_text(json.dumps(dict(cursor=cursor, n=n, done=done)))
+        if done:
+            print(f"listing done: {n} markets kept, {pages} pages ({time.time() - t0:.0f}s)", flush=True)
+            return
+        if pages % 100 == 0:
+            print(f"  {pages} pages, kept {n} ({time.time() - t0:.0f}s)", flush=True)
+
+
+def selected():
+    """The declared universe: [(group, market dict)], whole events, SHA-1 order, caps and budgets."""
+    cache = DATA / "selected.jsonl.gz"
+    if cache.exists():
+        with gzip.open(cache, "rt") as fh:
+            return [json.loads(l) for l in fh]
+    cats = json.loads(Path("data/allk/series.json").read_text())
+    ev = defaultdict(dict)
+    with gzip.open(DATA / "markets.jsonl.gz", "rt") as fh:
+        for l in fh:
+            try:
+                m = json.loads(l)
+            except ValueError:
+                continue
+            if MIN_CLOSE <= datetime.fromtimestamp(m["close_ts"], timezone.utc).strftime("%Y-%m-%d") < MAX_CLOSE:
+                ev[m["event"]][m["ticker"]] = m
+    sha = lambda e: hashlib.sha1(e.encode()).hexdigest()
+    out = []
+    for g in ("A", "B"):
+        per_series, total = defaultdict(int), 0
+        for e in sorted(ev, key=sha):
+            ms = list(ev[e].values())
+            s = ms[0]["series"]
+            grp = CAT_GROUP.get(cats.get(s), 5)
+            if g == "A" and grp != 1:
+                continue
+            if g == "B" and (grp == 1 or all(m.get("pls") == "linear_cent" for m in ms)):
+                continue
+            if per_series[s] + len(ms) > CAP or total + len(ms) > BUDGET[g]:
+                continue
+            per_series[s] += len(ms)
+            total += len(ms)
+            out += [dict(m, group=g, cat=grp) for m in ms]
+    with gzip.open(cache, "wt") as fh:
+        for m in out:
+            fh.write(json.dumps(m) + "\n")
+    return out
+
+
+def candle_file(part):
+    return DATA / f"candles_{part}.jsonl.gz"
+
+
+def fetch(part, parts):
+    sel = selected()
+    done = set()
+    for fp in DATA.glob("candles_*.jsonl.gz"):
+        try:
+            with gzip.open(fp, "rt") as fh:
+                for l in fh:
+                    done.add(json.loads(l)["ticker"])
+        except (EOFError, OSError, ValueError):
+            pass
+    todo = [m for m in sel if m["ticker"] not in done]
+    todo = [m for i, m in enumerate(todo) if i % parts == part]
+    print(f"part {part}/{parts}: {len(sel)} selected, {len(done)} saved, {len(todo)} to fetch", flush=True)
+    cl = Slow(0.3)
+    t0 = time.time()
+    with gzip.open(candle_file(part), "at") as fh:
+        for i, m in enumerate(todo):
+            d = cl.get(f"historical/markets/{m['ticker']}/candlesticks",
+                       {"start_ts": m["close_ts"] - 169 * 3600, "end_ts": m["close_ts"], "period_interval": 60}) or {}
+            rows = []
+            for c in d.get("candlesticks") or []:
+                yb, ya, pr = c.get("yes_bid") or {}, c.get("yes_ask") or {}, c.get("price") or {}
+                rows.append([int(c["end_period_ts"]), f(yb.get("close_dollars")), f(ya.get("close_dollars")),
+                             f(pr.get("close_dollars")), f(c.get("volume_fp")) or 0.0])
+            fh.write(json.dumps(dict(ticker=m["ticker"], candles=rows)) + "\n")
+            if i % 2000 == 0:
+                fh.flush()
+                print(f"  part {part}: {i}/{len(todo)} ({time.time() - t0:.0f}s)", flush=True)
+    print(f"part {part} done ({time.time() - t0:.0f}s)", flush=True)
+
+
+def run():
+    rules = json.loads(RULES.read_text())
+    sel = {m["ticker"]: m for m in selected()}
+    for fp in sorted(DATA.glob("candles_*.jsonl.gz")):
+        with gzip.open(fp, "rt") as fh:
+            for l in fh:
+                try:
+                    c = json.loads(l)
+                except ValueError:
+                    continue
+                if c["ticker"] in sel:
+                    sel[c["ticker"]]["candles"] = [[t, None if a is None else round(a, 4), None if b is None else round(b, 4),
+                                                    None if x is None else round(x, 4), v] for t, a, b, x, v in c["candles"]]
+    have = [m for m in sel.values() if "candles" in m]
+    by_ev = defaultdict(list)
+    for m in have:
+        by_ev[m["event"]].append(m)
+    rows = []                                          # (t, ticker, rule hits, no_hold pnl, close day, month, cat, group)
+    for e, ms in by_ev.items():
+        evm = event_mids(ms)[e]
+        for m in ms:
+            won = 1.0 if m["result"] == "yes" else 0.0
+            for t, x, ys in market_rows(m, evm, won):
+                x32 = [float(v) for v in np.array(x, dtype=np.float32)]
+                hits = [i for i, ru in enumerate(rules["rules"]) if in_box(x32, ru, rules["edges"], NAMES)]
+                if hits and ys[1] == ys[1]:
+                    d = datetime.fromtimestamp(m["close_ts"], ET)
+                    rows.append((t, m["ticker"], hits, float(np.float32(ys[1])), d.date().isoformat(),
+                                 d.strftime("%Y-%m"), m["cat"], m["group"]))
+    rows.sort(key=lambda r: r[0])
+    out = dict(selected=len(sel), with_candles=len(have), events=len(by_ev),
+               groups={g: sum(1 for m in have if m["group"] == g) for g in ("A", "B")}, rules={})
+    pv = []
+    for i, ru in enumerate(rules["rules"]):
+        seen, tr = set(), []
+        for r in rows:
+            if i in r[2] and r[1] not in seen:
+                seen.add(r[1])
+                tr.append(r)
+        p = np.array([r[3] for r in tr])
+        days = defaultdict(float)
+        for r in tr:
+            days[r[4]] += r[3]
+        dv = np.array(list(days.values()))
+        t = float(dv.mean() / (dv.std(ddof=1) / math.sqrt(len(dv)))) if len(dv) > 1 and dv.std(ddof=1) > 0 else 0.0
+        pval = 0.5 * math.erfc(t / math.sqrt(2))
+        pv.append(pval)
+        sub = lambda key: {k: dict(n=len(v), losses=sum(1 for q in v if q < 0), mean_c=round(float(np.mean(v)) * 100, 3))
+                           for k, v in sorted(_group(tr, key).items())}
+        out["rules"][str(i)] = dict(text=ru["text"], n=len(tr), losses=int((p < 0).sum()) if len(p) else 0,
+                                    net_usd_10=round(float(p.sum()) * 10, 2) if len(p) else 0.0,
+                                    mean_c=round(float(p.mean()) * 100, 3) if len(p) else None, days=len(dv),
+                                    worst_day_usd_10=round(float(dv.min()) * 10, 2) if len(dv) else None,
+                                    t_days=round(t, 2), p_one_sided=round(pval, 5),
+                                    by_month=sub(5), by_category=sub(6), by_group=sub(7))
+    order = np.argsort(pv)
+    passed = set()
+    for rank, i in enumerate(order):
+        if pv[i] <= 0.05 / (len(pv) - rank) and out["rules"][str(i)]["mean_c"] and out["rules"][str(i)]["mean_c"] > 0:
+            passed.add(int(i))
+        else:
+            break
+    for i in range(len(pv)):
+        out["rules"][str(i)]["passes"] = i in passed
+    print(json.dumps(out, indent=1))
+    Path("reports").mkdir(exist_ok=True)
+    Path("reports/all_oos.json").write_text(json.dumps(out, indent=1))
+
+
+def _group(tr, k):
+    g = defaultdict(list)
+    for r in tr:
+        g[r[k]].append(r[3])
+    return g
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["list", "fetch", "run"])
+    ap.add_argument("--part", default="0/1")
+    a = ap.parse_args()
+    if a.cmd == "list":
+        list_markets()
+    elif a.cmd == "fetch":
+        k, n = map(int, a.part.split("/"))
+        fetch(k, n)
+    else:
+        run()
