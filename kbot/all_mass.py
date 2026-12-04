@@ -215,20 +215,29 @@ def candle_rows(cs):
     return rows
 
 
-def fetch():
+def candle_files():
+    return sorted(DATA.glob("candles*.jsonl.gz"))
+
+
+def fetch(part=0, parts=1):
+    """Part `part` of `parts` of the remaining batches, into its own file (parts never share a file)."""
     cl = Slow(0.5)
-    out = DATA / "candles.jsonl.gz"
-    have, good = set(), []
-    if out.exists():
+    out = DATA / ("candles.jsonl.gz" if part == 0 else f"candles_{part}.jsonl.gz")
+    have = set()
+    for fp in set(candle_files()) | {out}:
+        good = []
+        if not fp.exists():
+            continue
         try:
-            with gzip.open(out, "rt") as fh:
+            with gzip.open(fp, "rt") as fh:
                 for l in fh:
                     if l.strip():
                         have.add(json.loads(l)["ticker"])
                         good.append(l)
         except (EOFError, OSError, ValueError):            # cut off mid-write: keep the good lines
-            with gzip.open(out, "wt") as fh:
-                fh.writelines(good)
+            if fp == out:
+                with gzip.open(fp, "wt") as fh:
+                    fh.writelines(good)
     ms = sorted((m for m in selected() if m["ticker"] not in have), key=lambda m: m["close_ts"])
     print(f"{len(have)} saved, {len(ms)} to fetch", flush=True)
     batches, cur = [], []
@@ -239,6 +248,9 @@ def fetch():
         cur.append(m)
     if cur:
         batches.append(cur)
+    k = len(batches)
+    batches = batches[k * part // parts:k * (part + 1) // parts]
+    print(f"part {part}/{parts}: {len(batches)} batches -> {out.name}", flush=True)
     t0 = time.time()
 
     def get(bt):
@@ -267,18 +279,19 @@ def fetch():
 def load_markets():
     cats = json.loads((DATA / "series.json").read_text())
     ms, seen = [], set()
-    try:
-        with gzip.open(DATA / "candles.jsonl.gz", "rt") as fh:
-            for l in fh:
-                if not l.strip():
-                    continue
-                m = json.loads(l)
-                if m["ticker"] not in seen:
-                    seen.add(m["ticker"])
-                    m["cat"] = CAT_GROUP.get(cats.get(m["series"]), 5)
-                    ms.append(m)
-    except (EOFError, OSError, ValueError):
-        pass
+    for fp in candle_files():
+        try:
+            with gzip.open(fp, "rt") as fh:
+                for l in fh:
+                    if not l.strip():
+                        continue
+                    m = json.loads(l)
+                    if m["ticker"] not in seen:
+                        seen.add(m["ticker"])
+                        m["cat"] = CAT_GROUP.get(cats.get(m["series"]), 5)
+                        ms.append(m)
+        except (EOFError, OSError, ValueError):
+            pass
     return ms
 
 
@@ -364,11 +377,13 @@ def load_all():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["list", "fetch", "count"])
+    ap.add_argument("--part", default="0/1", help="k/n: fetch the k-th of n slices (separate files)")
     a = ap.parse_args()
     if a.cmd == "list":
         list_markets()
     elif a.cmd == "fetch":
-        fetch()
+        k, n = map(int, a.part.split("/"))
+        fetch(k, n)
     else:
         sel = selected()
         print(len(sel), "markets selected in", len({m["series"] for m in sel}), "series")
