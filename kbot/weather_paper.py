@@ -90,9 +90,9 @@ class Feeds:
         return np.array(t_)[o], np.array(f_)[o]
 
 
-def in_box(x, rule, edges):
+def in_box(x, rule, edges, names=NAMES):
     for c, lo, hi in zip(rule["cols"], rule["lo"], rule["hi"]):
-        v = x[NAMES.index(c)]
+        v = x[names.index(c)]
         if v is None or (isinstance(v, float) and math.isnan(v)):
             return False
         b = int(np.searchsorted(edges[c], v, side="right"))

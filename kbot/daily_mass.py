@@ -45,6 +45,72 @@ def strike_of(m):
     return f if st == "greater" else c
 
 
+def event_quotes(ms):
+    """event -> t -> [(strike, mid, strike type, ticker)] for every quoted bracket."""
+    ev = defaultdict(lambda: defaultdict(list))
+    for m in ms:
+        if m["strike_type"] not in ("between", "greater", "less"):
+            continue
+        k = strike_of(m)
+        for t, yb, ya, *_ in m["candles"] or []:
+            if yb is not None and ya is not None and ya >= yb:
+                ev[m["event"]][t].append((k, (yb + ya) / 2, m["strike_type"], m["ticker"]))
+    return ev
+
+
+def market_rows(m, evq, si, won=None):
+    """(t, x, trades) for one market at each hourly quote; evq: t -> brackets for its event.
+    With won=None (live), trades are not computed."""
+    st = m["strike_type"]
+    d = ev_date(m["event"])
+    q = [c for c in m["candles"] if c[1] is not None and c[2] is not None and c[2] >= c[1] and c[0] < m["close_ts"]]
+    if not q:
+        return
+    qt = np.array([c[0] for c in q])
+    mids = {c[0]: (c[1] + c[2]) / 2 for c in q}
+    k0 = strike_of(m)
+    cum = 0.0
+    for t, yb, ya, last, vol in q:
+        cum += vol or 0.0
+        if yb < 0.01 and ya > 0.99:
+            continue
+        mid = (yb + ya) / 2
+        e = evq.get(t, [])
+        emids = sorted((x[1] for x in e), reverse=True)
+        strikes = sorted({x[0] for x in e})
+        pos = strikes.index(k0) / (len(strikes) - 1) if k0 in strikes and len(strikes) > 1 else math.nan
+        if st == "between":                         # probability in brackets further out on this side
+            side = 1 if pos == pos and pos >= 0.5 else -1
+            beyond = sum(x[1] for x in e if x[2] == "between" and (x[0] - k0) * side > 0) + \
+                sum(x[1] for x in e if x[2] == ("greater" if side > 0 else "less"))
+        else:
+            beyond = mid
+        dm = lambda h: mid - mids[t - 3600 * h] if (t - 3600 * h) in mids else math.nan
+        hour_et = ((t - 5 * 3600) % 86400) / 3600
+        x = [mid, ya - yb, (m["close_ts"] - t) / 3600, (t - m["open_ts"]) / 3600, hour_et, d.weekday(),
+             dm(1), dm(6), dm(24), math.log1p(vol or 0.0), math.log1p(cum),
+             (last - mid) if last is not None else math.nan,
+             sum(emids) - 1 if emids else math.nan,
+             emids.index(mid) if mid in emids else math.nan, emids[0] if emids else math.nan, len(emids),
+             {"between": 0, "greater": 1, "less": 2}[st], pos, beyond, si]
+        if won is None:
+            yield t, x, None
+            continue
+        ey, en = entry(ya), entry(round(1 - yb, 4))
+        hy, hn = won - ey - fee_n(ey), (1 - won) - en - fee_n(en)
+        ys = [hy, hn]
+        for h in (1, 6):
+            jx = np.searchsorted(qt, t + 3600 * h)
+            if jx < len(q):
+                _, yb2, ya2, *_ = q[jx]
+                xy = yb2 - 0.01 - fee(yb2 - 0.01) - ey - fee_n(ey) if yb2 >= 0.02 else hy
+                xn = (1 - ya2) - 0.01 - fee(1 - ya2 - 0.01) - en - fee_n(en) if ya2 <= 0.98 else hn
+                ys += [xy, xn]
+            else:
+                ys += [hy, hn]
+        yield t, x, ys
+
+
 def build(data="data/kalshi_daily"):
     X, Y, W, T, S, C = [], [], [], [], [], []
     mid_of = 0
@@ -60,63 +126,15 @@ def build(data="data/kalshi_daily"):
                         ms.append(json.loads(l))
         except (EOFError, OSError, ValueError):
             pass
-        ev = defaultdict(lambda: defaultdict(list))          # event -> t -> [(strike, mid, type, ticker)]
+        ev = event_quotes(ms)
         for m in ms:
-            if m["strike_type"] not in ("between", "greater", "less"):
-                continue
-            k = strike_of(m)
-            for t, yb, ya, *_ in m["candles"] or []:
-                if yb is not None and ya is not None and ya >= yb:
-                    ev[m["event"]][t].append((k, (yb + ya) / 2, m["strike_type"], m["ticker"]))
-        for m in ms:
-            st = m["strike_type"]
-            if st not in ("between", "greater", "less") or m["result"] not in ("yes", "no") or not m["candles"]:
+            if m["strike_type"] not in ("between", "greater", "less") or m["result"] not in ("yes", "no") \
+                    or not m["candles"]:
                 continue
             d = ev_date(m["event"])
-            won = 1.0 if m["result"] == "yes" else 0.0
             mid_of += 1
-            q = [c for c in m["candles"] if c[1] is not None and c[2] is not None and c[2] >= c[1] and c[0] < m["close_ts"]]
-            if not q:
-                continue
-            qt = np.array([c[0] for c in q])
-            mids = {c[0]: (c[1] + c[2]) / 2 for c in q}
-            k0 = strike_of(m)
-            cum = 0.0
-            for t, yb, ya, last, vol in q:
-                cum += vol or 0.0
-                if yb < 0.01 and ya > 0.99:
-                    continue
-                mid = (yb + ya) / 2
-                e = ev[m["event"]].get(t, [])
-                emids = sorted((x[1] for x in e), reverse=True)
-                strikes = sorted({x[0] for x in e})
-                pos = strikes.index(k0) / (len(strikes) - 1) if k0 in strikes and len(strikes) > 1 else math.nan
-                if st == "between":                         # probability in brackets further out on this side
-                    side = 1 if pos == pos and pos >= 0.5 else -1
-                    beyond = sum(x[1] for x in e if x[2] == "between" and (x[0] - k0) * side > 0) + \
-                        sum(x[1] for x in e if x[2] == ("greater" if side > 0 else "less"))
-                else:
-                    beyond = mid if st == "greater" else mid
-                dm = lambda h: mid - mids[t - 3600 * h] if (t - 3600 * h) in mids else math.nan
-                hour_et = ((t - 5 * 3600) % 86400) / 3600
-                X.append([mid, ya - yb, (m["close_ts"] - t) / 3600, (t - m["open_ts"]) / 3600, hour_et, d.weekday(),
-                          dm(1), dm(6), dm(24), math.log1p(vol or 0.0), math.log1p(cum),
-                          (last - mid) if last is not None else math.nan,
-                          sum(emids) - 1 if emids else math.nan,
-                          emids.index(mid) if mid in emids else math.nan, emids[0] if emids else math.nan, len(emids),
-                          {"between": 0, "greater": 1, "less": 2}[st], pos, beyond, si])
-                ey, en = entry(ya), entry(round(1 - yb, 4))
-                hy, hn = won - ey - fee_n(ey), (1 - won) - en - fee_n(en)
-                ys = [hy, hn]
-                for h in (1, 6):
-                    jx = np.searchsorted(qt, t + 3600 * h)
-                    if jx < len(q):
-                        _, yb2, ya2, *_ = q[jx]
-                        xy = yb2 - 0.01 - fee(yb2 - 0.01) - ey - fee_n(ey) if yb2 >= 0.02 else hy
-                        xn = (1 - ya2) - 0.01 - fee(1 - ya2 - 0.01) - en - fee_n(en) if ya2 <= 0.98 else hn
-                        ys += [xy, xn]
-                    else:
-                        ys += [hy, hn]
+            for t, x, ys in market_rows(m, ev[m["event"]], si, 1.0 if m["result"] == "yes" else 0.0):
+                X.append(x)
                 Y.append(ys)
                 W.append(mid_of)
                 T.append(t)
