@@ -180,6 +180,12 @@ def scan(cl, log=print, near=None):
                 groups[m["event_ticker"].split("-", 1)[1]].append(m)
         for key, ms in groups.items():
             ser = {m["event_ticker"].split("-")[0] for m in ms}
+            if len(ser) == 2:                    # re-read just this event time, both formats back to back
+                fresh = []
+                for s in (a, b):
+                    d = cl.get("markets", {"event_ticker": f"{s}-{key}", "limit": 1000}) or {}
+                    fresh += d.get("markets") or []
+                ms = fresh or ms
             r = solve(ms)
             tag = f"{a}/{b} {key} ({len(ms)} markets, {'both' if len(ser) == 2 else 'one'} format)"
             if near is not None and len(ser) == 2:
