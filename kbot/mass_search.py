@@ -170,21 +170,29 @@ def box_mask(Bn, cols, lo, hi, rows):
     return m
 
 
-def strategy_stats(Bn, Y, W, rows, cand):
-    """One trade per market: the first qualifying minute. t-stat over markets."""
+def strategy_stats(Bn, Y, W, rows, cand, C=None):
+    """One trade per market: the first qualifying row (rows are time-ordered).
+    t-stat over markets, or over clusters (e.g. event days) when C is given:
+    trades in one cluster are summed first, since they share one outcome."""
     t_, _, _, tgt, cols, lo, hi = cand
     m = box_mask(Bn, cols, lo, hi, rows)
     r = rows[m]
     if len(r) == 0:
         return dict(n=0, net=0.0, mean_c=0.0, t=0.0, win=0.0)
-    w = W[r]
-    first = np.r_[True, w[1:] != w[:-1]]               # rows are time-ordered
-    p = Y[r[first], tgt]
+    _, fi = np.unique(W[r], return_index=True)
+    r = r[np.sort(fi)]
+    p = Y[r, tgt]
     n = len(p)
-    sd = p.std(ddof=1) if n > 1 else 0.0
-    return dict(n=int(n), net=round(float(p.sum()) * 10, 2), mean_c=round(float(p.mean()) * 100, 3),
-                t=round(float(p.mean() / (sd / math.sqrt(n))) if sd > 0 else 0.0, 2),
-                win=round(float((p > 0).mean()), 3))
+    out = dict(n=int(n), net=round(float(p.sum()) * 10, 2), mean_c=round(float(p.mean()) * 100, 3),
+               win=round(float((p > 0).mean()), 3))
+    if C is not None:
+        _, inv = np.unique(C[r], return_inverse=True)
+        p = np.bincount(inv, weights=p)
+        out["clusters"] = int(len(p))
+    k = len(p)
+    sd = p.std(ddof=1) if k > 1 else 0.0
+    out["t"] = round(float(p.mean() / (sd / math.sqrt(k))) if sd > 0 else 0.0, 2)
+    return out
 
 
 def describe(cand, names, edges, tnames):
@@ -266,6 +274,7 @@ def load_kalshi(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
+    ap.add_argument("--source", choices=["kalshi", "weather"], default="kalshi")
     ap.add_argument("--rows", default="data/rows-v2-348.pkl")
     ap.add_argument("--val-start", default="2026-07-01")
     ap.add_argument("--hold-start", default="2026-09-16")
@@ -276,12 +285,20 @@ def main(argv=None):
                     help="holdout tests spent by earlier runs on the same holdout (enlarges the Holm correction)")
     a = ap.parse_args(argv)
     t0 = time.time()
-    X, Y, W, T, names, tnames = load_kalshi(a.rows)
+    Cl = None
+    if a.source == "weather":
+        from .weather_mass import load_weather
+        X, Y, W, T, Sp, Cl, names, tnames = load_weather()
+        keep = ~np.isnan(Y).any(axis=1)
+        X, Y, W, T, Sp, Cl = X[keep], Y[keep], W[keep], T[keep], Sp[keep], Cl[keep]
+    else:
+        X, Y, W, T, names, tnames = load_kalshi(a.rows)
+        Sp = T
     ts = lambda s: int(time.mktime(time.strptime(s, "%Y-%m-%d")))
     vs, hs = ts(a.val_start), ts(a.hold_start)
-    disc = np.flatnonzero(T < vs)
-    val = np.flatnonzero((T >= vs) & (T < hs))
-    hold = np.flatnonzero(T >= hs)
+    disc = np.flatnonzero(Sp < vs)
+    val = np.flatnonzero((Sp >= vs) & (Sp < hs))
+    hold = np.flatnonzero(Sp >= hs)
     Bn, nb, edges = bin_features(X, np.isin(np.arange(len(T)), disc))
     print(f"rows {len(T)}: discovery {len(disc)}, validation {len(val)}, holdout {len(hold)}; "
           f"{len(names)} features, {len(tnames)} trades; loaded in {time.time() - t0:.0f}s", flush=True)
@@ -327,17 +344,17 @@ def main(argv=None):
     print(f"discovery: kept {len(kept)} boxes; best discovery t {max(c[0] for c in kept):.1f}", flush=True)
 
     # stage 2: validation as strategies
-    vmid = val[len(val) // 2]
-    v1, v2 = val[val < vmid], val[val >= vmid]
+    vmid = np.median(Sp[val])
+    v1, v2 = val[Sp[val] < vmid], val[Sp[val] >= vmid]
     passed = []
     for c in kept:
-        sv = strategy_stats(Bn, Y, W, val, c)
+        sv = strategy_stats(Bn, Y, W, val, c, Cl)
         if sv["n"] < 30 or sv["t"] < 2.5:
             continue
-        s1, s2 = strategy_stats(Bn, Y, W, v1, c), strategy_stats(Bn, Y, W, v2, c)
+        s1, s2 = strategy_stats(Bn, Y, W, v1, c, Cl), strategy_stats(Bn, Y, W, v2, c, Cl)
         if s1["net"] <= 0 or s2["net"] <= 0:
             continue
-        sd = strategy_stats(Bn, Y, W, disc, c)
+        sd = strategy_stats(Bn, Y, W, disc, c, Cl)
         passed.append((c, sd, sv))
     passed.sort(key=lambda x: -x[2]["t"])
     # drop near-duplicates (same trade, same features)
@@ -355,7 +372,7 @@ def main(argv=None):
     out_rows = []
     pv = []
     for c, sd, sv in final:
-        sh = strategy_stats(Bn, Y, W, hold, c)
+        sh = strategy_stats(Bn, Y, W, hold, c, Cl)
         p = 0.5 * math.erfc(sh["t"] / math.sqrt(2)) if sh["n"] > 1 else 1.0
         pv.append(p)
         out_rows.append(dict(rule=describe(c, names, edges, tnames), discovery=sd, validation=sv, holdout=sh,
