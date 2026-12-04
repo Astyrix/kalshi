@@ -1,0 +1,151 @@
+{
+ "frozen": "2026-12-04",
+ "source": "python -m kbot.mass_search --source all --val-start 2026-11-08 --hold-start 2026-11-22 --out reports/mass_search_all.json",
+ "note": "Both rules buy NO on a market whose YES mid is under 5c. Rule 0: politics/elections/world events whose mids sum to 94.5-100.5%. Rule 1: sub-cent spreads (bin 0 is below a 1c spread) in events with fewer than 10 quoted markets; mostly the Nov 2026 House races, so expect few live trades. Features are binned as float32, as in the search.",
+ "names": [
+  "mid",
+  "spread",
+  "hours_left",
+  "hours_open",
+  "life_frac",
+  "hour_et",
+  "dow_close",
+  "d_mid_1h",
+  "d_mid_6h",
+  "d_mid_24h",
+  "vol_h",
+  "vol_cum",
+  "last_minus_mid",
+  "event_sum",
+  "event_rank",
+  "event_n",
+  "strike_type",
+  "category",
+  "range_24h"
+ ],
+ "edges": {
+  "category": [
+   0.5,
+   1.5,
+   2.5,
+   3.5,
+   4.5
+  ],
+  "event_n": [
+   3.0,
+   5.0,
+   10.0,
+   17.0,
+   30.0
+  ],
+  "event_sum": [
+   -0.054999999701976776,
+   0.004999999888241291,
+   1.5399999618530273,
+   3.630000114440918,
+   7.570000171661377
+  ],
+  "mid": [
+   0.05000000074505806,
+   0.14499999582767487,
+   0.29499998688697815,
+   0.4699999988079071,
+   0.6499999761581421
+  ],
+  "spread": [
+   0.009999999776482582,
+   0.019999999552965164,
+   0.029999999329447746,
+   0.05999999865889549,
+   0.1899999976158142
+  ]
+ },
+ "rules": [
+  {
+   "text": "no_hold when mid in [-inf, 0.05) AND event_sum in [-0.055, 0.005) AND category in [0.5, 1.5)",
+   "trade": "no_hold",
+   "cols": [
+    "mid",
+    "event_sum",
+    "category"
+   ],
+   "lo": [
+    0,
+    1,
+    1
+   ],
+   "hi": [
+    0,
+    1,
+    1
+   ],
+   "holdout": {
+    "n": 41,
+    "net": 4.14,
+    "mean_c": 1.01,
+    "win": 1.0,
+    "clusters": 9,
+    "t": 5.08
+   },
+   "validation": {
+    "n": 95,
+    "net": 10.0,
+    "mean_c": 1.053,
+    "win": 1.0,
+    "clusters": 14,
+    "t": 5.46
+   },
+   "discovery": {
+    "n": 794,
+    "net": 60.2,
+    "mean_c": 0.758,
+    "win": 0.995,
+    "clusters": 30,
+    "t": 1.17
+   }
+  },
+  {
+   "text": "no_hold when spread in [-inf, 0.01) AND mid in [-inf, 0.05) AND event_n in [-inf, 10)",
+   "trade": "no_hold",
+   "cols": [
+    "spread",
+    "mid",
+    "event_n"
+   ],
+   "lo": [
+    0,
+    0,
+    0
+   ],
+   "hi": [
+    0,
+    0,
+    2
+   ],
+   "holdout": {
+    "n": 7,
+    "net": 1.05,
+    "mean_c": 1.5,
+    "win": 1.0,
+    "clusters": 6,
+    "t": 4.77
+   },
+   "validation": {
+    "n": 42,
+    "net": 4.99,
+    "mean_c": 1.188,
+    "win": 1.0,
+    "clusters": 11,
+    "t": 3.57
+   },
+   "discovery": {
+    "n": 493,
+    "net": 67.84,
+    "mean_c": 1.376,
+    "win": 1.0,
+    "clusters": 17,
+    "t": 1.74
+   }
+  }
+ ]
+}
