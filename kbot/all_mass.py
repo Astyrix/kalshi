@@ -180,7 +180,12 @@ def list_markets():
 
 
 def selected():
-    """The capped universe: per series, whole events in SHA-1 order of the event ticker, up to CAP markets."""
+    """The capped universe: per series, whole events in SHA-1 order of the event ticker, up to CAP markets.
+    Computed once from the full listing (raw lines kept, to save memory) and cached in selected.jsonl.gz."""
+    cache = DATA / "selected.jsonl.gz"
+    if cache.exists():
+        with gzip.open(cache, "rt") as fh:
+            return [json.loads(l) for l in fh if l.strip()]
     by = defaultdict(lambda: defaultdict(list))
     seen = set()
     with gzip.open(DATA / "markets.jsonl.gz", "rt") as fh:
@@ -194,16 +199,20 @@ def selected():
             if m["ticker"] in seen:
                 continue
             seen.add(m["ticker"])
-            by[m["series"]][m["event"]].append(m)
-    out = []
-    for s, evs in by.items():
-        k = 0
-        for ev in sorted(evs, key=lambda e: hashlib.sha1(e.encode()).hexdigest()):
-            if k >= CAP:
-                break
-            out += evs[ev]
-            k += len(evs[ev])
-    return out
+            by[m["series"]][m["event"]].append(l if l.endswith("\n") else l + "\n")
+    del seen
+    tmp = cache.with_suffix(".tmp")
+    with gzip.open(tmp, "wt") as out:
+        for s, evs in by.items():
+            k = 0
+            for ev in sorted(evs, key=lambda e: hashlib.sha1(e.encode()).hexdigest()):
+                if k >= CAP:
+                    break
+                out.writelines(evs[ev])
+                k += len(evs[ev])
+    tmp.rename(cache)
+    del by
+    return selected()
 
 
 def candle_rows(cs):
