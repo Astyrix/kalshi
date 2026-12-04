@@ -112,7 +112,7 @@ def solve(ms):
     if x.sum() == 0:
         return None
     worst = float((P @ x).min())
-    paid = sum(q * p + taker_fee(p, int(q)) for q, (_, _, p, _, _) in zip(x, legs) if q > 0)
+    paid = sum(q * (p + taker_fee(p, int(q))) for q, (_, _, p, _, _) in zip(x, legs) if q > 0)
     edge = worst - paid
     if edge <= 0:
         return None
@@ -167,7 +167,7 @@ def confirm(cl, hit):
         return None
     k = min(qq / b["qty"] for qq, (b, _) in zip(q, legs))
     worst = hit["worst_payout"] * k
-    paid = sum(qq * px + taker_fee(px, qq) for qq, (_, px) in zip(q, legs))
+    paid = sum(qq * (px + taker_fee(px, qq)) for qq, (_, px) in zip(q, legs))
     return dict(edge_usd=round(worst - paid, 4), cost_usd=round(paid, 4), scale=round(k, 3))
 
 

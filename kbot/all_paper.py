@@ -156,7 +156,7 @@ def cycle(cl, cats, rules, st, log):
             if math.isnan(px):
                 continue
             st[r["ticker"]] = dict(ticker=r["ticker"], series=r["series"], rules=hits, signal_hour=hour_end,
-                                   entered=tnow, no_ask=ask, price=px, fee=taker_fee(px, QTY) / QTY,
+                                   entered=tnow, no_ask=ask, price=px, fee=taker_fee(px, QTY),
                                    depth_at_best_yes_bid=depth, close_ts=r["close_ts"],
                                    features={n: (None if isinstance(v, float) and math.isnan(v) else round(v, 4))
                                              for n, v in zip(NAMES, x)}, result=None, pnl=None)
