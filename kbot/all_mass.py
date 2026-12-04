@@ -111,14 +111,20 @@ class Slow:
         self.s.headers.update({"accept": "application/json", "user-agent": "kbot-research/0.1"})
 
     def get(self, path, params):
-        for a in range(12):
+        for a in range(40):
             w = self.gap - (time.monotonic() - self.last)
             if w > 0:
                 time.sleep(w)
             self.last = time.monotonic()
             try:
                 r = self.s.get(f"{B}/{path}", params=params, timeout=60)
-                if r.status_code == 429 or r.status_code >= 500:
+                if r.status_code == 429:                  # rate limit: wait for the bucket's own reset time
+                    try:
+                        time.sleep(min(30.0, float(r.headers.get("x-ratelimit-reset", 3))) + 0.1)
+                    except ValueError:
+                        time.sleep(3)
+                    continue
+                if r.status_code >= 500:
                     raise requests.HTTPError(str(r.status_code))
                 r.raise_for_status()
                 return r.json()
