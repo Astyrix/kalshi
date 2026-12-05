@@ -33,8 +33,15 @@ markout, if its fills are average).
 Also reported: by category; by maker price bucket; markout at 1 h and at the
 latest price (or the settlement for markets that have settled since).
 
+Replication R2 (declared 2026-12-05 after the first run passed, before any of
+its data was downloaded): the same rules and verdict on programs that ended
+Aug 1 - Sep 30 2026, sample seed 12, excluding every market of the first run;
+files tagged "r2" (data/lip/markout_r2_*, reports/lip_markout_r2.json).
+
   python -m kbot.lip_markout fetch
   python -m kbot.lip_markout run
+  python -m kbot.lip_markout fetch --tag r2
+  python -m kbot.lip_markout run --tag r2
 """
 from __future__ import annotations
 
@@ -68,11 +75,46 @@ def log(s):
     print(f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} {s}", flush=True)
 
 
+RUNS = {"": dict(lo=LO, hi=HI, seed=SEED),
+        "r2": dict(lo=datetime(2026, 8, 1, tzinfo=timezone.utc).timestamp(),
+                   hi=datetime(2026, 10, 1, tzinfo=timezone.utc).timestamp(), seed=12)}
+
+
+def use(tag):
+    """Point the module at run `tag` ("" = the first run)."""
+    global LO, HI, SEED, TRADES, OUT, TAG
+    TAG = tag
+    r = RUNS[tag]
+    LO, HI, SEED = r["lo"], r["hi"], r["seed"]
+    TRADES = f"markout_{tag}_trades_*.jsonl.gz" if tag else "markout_trades_*.jsonl.gz"
+    OUT = Path(f"reports/lip_markout_{tag}.json") if tag else Path("reports/lip_markout.json")
+
+
+TAG = ""
+
+
+def first_run_markets():
+    out = set()
+    for fp in sorted(DATA.glob("markout_trades_*.jsonl.gz")):
+        try:
+            with gzip.open(fp, "rt") as fh:
+                for line in fh:
+                    try:
+                        out.add(json.loads(line)["market"])
+                    except ValueError:
+                        break
+        except (EOFError, OSError):
+            continue
+    return out
+
+
 def candidates():
     seen = {r["market"] for r in hist_trades()}
     dm = DATA / "deep_meta.json"
     if dm.exists():
         seen |= set(json.loads(dm.read_text()))
+    if TAG:
+        seen |= first_run_markets()
     by_m = defaultdict(list)
     for p in programs():
         if p.get("_status") == "paid_out" and LO <= ts(p["end_date"]) < HI and p["market_ticker"] not in seen:
@@ -134,7 +176,7 @@ def fetch(gap):
         ser[s] = dict(fee_type=d.get("fee_type"), category=d.get("category"))
     SER.write_text(json.dumps(ser))
     done = {r["market"] for r in read_mk()}
-    with gzip.open(DATA / f"markout_trades_{int(time.time())}.jsonl.gz", "wt") as fh:
+    with gzip.open(DATA / TRADES.replace("*", str(int(time.time()))), "wt") as fh:
         for i, t in enumerate(chosen):
             if t in done:
                 continue
@@ -257,7 +299,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["fetch", "run"])
     ap.add_argument("--gap", type=float, default=0.3)
+    ap.add_argument("--tag", default="", choices=sorted(RUNS))
     a = ap.parse_args(argv)
+    use(a.tag)
     fetch(a.gap) if a.cmd == "fetch" else run()
 
 
