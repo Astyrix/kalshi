@@ -119,7 +119,7 @@ def lst(part=0, parts=1):
         done = set(json.loads(sf.read_text()))
     log(f"{len(ss)} series, {len(done)} done")
     n = dict(rows=0, unsettled=0)
-    with gzip.open(DATA / f"markets_{part}.jsonl.gz", "at") as fh:
+    with gzip.open(DATA / f"markets_{part}_{int(time.time())}.jsonl.gz", "wt") as fh:      # a new file per run: a killed run leaves a truncated gzip
         for i, s in enumerate(ss):
             t = s["ticker"]
             if t in done:
@@ -158,8 +158,18 @@ def lst(part=0, parts=1):
 def universe():
     lo, hi = ts(DL_MIN + "T00:00:00Z"), ts(DL_MAX + "T00:00:00Z")
     out, seen, cnt = [], set(), defaultdict(int)
-    for line in (l for fp in sorted(DATA.glob("markets_*.jsonl.gz")) for l in gzip.open(fp, "rt")):
-        m = json.loads(line)
+    def lines():
+        for fp in sorted(DATA.glob("markets_*.jsonl.gz")):
+            try:
+                for l in gzip.open(fp, "rt"):
+                    yield l
+            except (EOFError, OSError):         # a run stopped at the time limit: keep what was flushed
+                pass
+    for line in lines():
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
         if m["ticker"] in seen:
             continue
         seen.add(m["ticker"])
