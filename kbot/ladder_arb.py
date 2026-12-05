@@ -11,8 +11,9 @@ Kalshi's taker fee. A positive basket is re-priced from each leg's order book.
 
 Every open event is read (no multivariate combos), so this covers all
 categories. An event can hold several ladders (two players' passing yards,
-each team's winning margin): markets are grouped by their custom_strike, and
-only markets of one group are combined. Paper only: nothing is sent. Logs to state/ladder_arb/.
+each team's winning margin): markets are grouped by their custom_strike and close time
+(one strike on several dates is a time series, not a ladder), a group that
+repeats a strike range is skipped, and only markets of one group are combined. Paper only: nothing is sent. Logs to state/ladder_arb/.
 
   python -m kbot.ladder_arb --once
   python -m kbot.ladder_arb --minutes 115 --every 900
@@ -51,9 +52,10 @@ def scan(cl):
         groups = defaultdict(list)          # one event can hold several ladders (two players, two teams' margins):
         for m in e.get("markets") or []:    # markets measure the same number only if their custom_strike matches
             if m.get("status") in ("active", "open") and region(m):
-                groups[json.dumps(m.get("custom_strike"), sort_keys=True)].append(m)
-        for key, ms in groups.items():
-            if len(ms) < 2:
+                groups[json.dumps(m.get("custom_strike"), sort_keys=True) + " " + str(m.get("close_time"))].append(m)
+        for key, ms in groups.items():                # same strike on several dates is a time series, not a ladder
+            regs = [region(m) for m in ms]
+            if len(ms) < 2 or len(set(regs)) < len(regs):
                 continue
             n_lad += 1
             cats[e.get("category")] += 1
