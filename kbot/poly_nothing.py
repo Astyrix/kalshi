@@ -195,13 +195,10 @@ def snaps():
 def fetch():
     U = universe()
     S = snaps()
-    done = set()
-    p = DATA / "prices.jsonl.gz"
-    if p.exists():
-        for line in gzip.open(p, "rt"):
-            done.add(json.loads(line)["id"])
+    done = set(read_prices())
+    p = DATA / f"prices_{int(time.time())}.jsonl.gz"          # a new file per run: a run stopped at the time limit leaves a truncated gzip
     log(f"{len(U)} markets in the universe, {len(done)} already fetched")
-    with gzip.open(p, "at") as fh:
+    with gzip.open(p, "wt") as fh:
         for i, m in enumerate(U):
             if m["id"] in done:
                 continue
@@ -220,6 +217,21 @@ def fetch():
                 fh.flush()
                 log(f"prices {i + 1}/{len(U)}")
     log("fetch done")
+
+
+def read_prices():
+    H = {}
+    for fp in sorted(DATA.glob("prices*.jsonl.gz")):
+        try:
+            for line in gzip.open(fp, "rt"):
+                try:
+                    x = json.loads(line)
+                except ValueError:
+                    continue
+                H[x["id"]] = x["hist"]
+        except (EOFError, OSError):
+            pass
+    return H
 
 
 def entries(U, H, band):
@@ -291,10 +303,7 @@ def stats(E, cost, fee=False):
 
 def run():
     U = universe()
-    H = {}
-    for line in gzip.open(DATA / "prices.jsonl.gz", "rt"):
-        x = json.loads(line)
-        H[x["id"]] = x["hist"]
+    H = read_prices()
     counts = json.loads((DATA / "list_counts.json").read_text())
     prim = [m for m in U if m["group"] == "primary"]
     path = [m for m in U if m["group"] == "path"]
