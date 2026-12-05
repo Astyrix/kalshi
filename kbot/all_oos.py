@@ -44,6 +44,12 @@ short-lived ones (50+ markets listed, none open 14 days or more), paged until a
 whole page closed before the window and opened before 2026-06-14, at most 60
 pages. The universe definition above is unchanged.
 
+Fetch note (2026-12-05): the first candle download read the live endpoint's
+field names (close_dollars, volume_fp); historical candles use close and
+volume, so every stored quote was empty and the first run found 0 rows for
+both rules (it revealed nothing about them). The parser was fixed, the empty
+files deleted and the candles fetched again; the run is then made once.
+
   python -m kbot.all_oos list
   python -m kbot.all_oos list2
   python -m kbot.all_oos fetch --part 0/2      # and --part 1/2, separate files
@@ -229,17 +235,22 @@ def selected():
 
 
 def candle_file(part):
-    return DATA / f"candles_{part}.jsonl.gz"
+    return DATA / f"candles_fix_{part}.jsonl.gz"          # the re-fetch (see the fetch note); read after candles_*
 
 
 def fetch(part, parts):
+    """A market is done if a re-fetch file has it, or the first download found no candle for it at all
+    (that count did not depend on the misread price field); everything else is fetched again."""
     sel = selected()
     done = set()
-    for fp in DATA.glob("candles_*.jsonl.gz"):
+    for fp in sorted(DATA.glob("candles_*.jsonl.gz")):
+        fix = "candles_fix_" in fp.name
         try:
             with gzip.open(fp, "rt") as fh:
                 for l in fh:
-                    done.add(json.loads(l)["ticker"])
+                    c = json.loads(l)
+                    if fix or not c["candles"]:
+                        done.add(c["ticker"])
         except (EOFError, OSError, ValueError):
             pass
     todo = [m for m in sel if m["ticker"] not in done]
@@ -254,8 +265,9 @@ def fetch(part, parts):
             rows = []
             for c in d.get("candlesticks") or []:
                 yb, ya, pr = c.get("yes_bid") or {}, c.get("yes_ask") or {}, c.get("price") or {}
-                rows.append([int(c["end_period_ts"]), f(yb.get("close_dollars")), f(ya.get("close_dollars")),
-                             f(pr.get("close_dollars")), f(c.get("volume_fp")) or 0.0])
+                g = lambda o: f(o.get("close_dollars", o.get("close")))     # historical candles use "close"
+                rows.append([int(c["end_period_ts"]), g(yb), g(ya), g(pr),
+                             f(c.get("volume_fp", c.get("volume"))) or 0.0])
             fh.write(json.dumps(dict(ticker=m["ticker"], candles=rows)) + "\n")
             if i % 2000 == 0:
                 fh.flush()
