@@ -31,6 +31,11 @@ from .struct_arb import cheapest, confirm, region, solve
 STATE = Path("state/ladder_arb")
 
 
+class Client(Slow):
+    def get(self, path, params=None):              # struct_arb.confirm calls get(path) with no params
+        return super().get(path, params or {})
+
+
 def log(s):
     print(f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} {s}", flush=True)
 
@@ -69,7 +74,7 @@ def main(argv=None):
     ap.add_argument("--gap", type=float, default=0.3)
     a = ap.parse_args(argv)
     STATE.mkdir(parents=True, exist_ok=True)
-    cl = Slow(a.gap)
+    cl = Client(a.gap)
     t_end = time.time() + a.minutes * 60
     while True:
         t0 = time.time()
