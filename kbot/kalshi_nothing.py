@@ -35,7 +35,7 @@ Reported, not part of the verdict: bands 2-5c and 40-60c, t over entry months,
 by year, return per year of capital held, how many listed markets were not
 settled.
 
-  python -m kbot.kalshi_nothing list
+  python -m kbot.kalshi_nothing list --part 0/2   # and 1/2
   python -m kbot.kalshi_nothing fetch
   python -m kbot.kalshi_nothing run
 """
@@ -108,17 +108,18 @@ class Quick(Slow):
         return None
 
 
-def lst():
+def lst(part=0, parts=1):
     DATA.mkdir(parents=True, exist_ok=True)
     cl = Quick(0.15)
-    ss = [s for s in (cl.get("series", {}) or {}).get("series") or [] if s.get("frequency") in FREQ]
+    ss = sorted((s for s in (cl.get("series", {}) or {}).get("series") or [] if s.get("frequency") in FREQ), key=lambda s: s["ticker"])
+    ss = ss[part::parts]
     done = set()
-    sf = DATA / "series_done.json"
+    sf = DATA / f"series_done_{part}.json"
     if sf.exists():
         done = set(json.loads(sf.read_text()))
     log(f"{len(ss)} series, {len(done)} done")
     n = dict(rows=0, unsettled=0)
-    with gzip.open(DATA / "markets.jsonl.gz", "at") as fh:
+    with gzip.open(DATA / f"markets_{part}.jsonl.gz", "at") as fh:
         for i, s in enumerate(ss):
             t = s["ticker"]
             if t in done:
@@ -157,7 +158,7 @@ def lst():
 def universe():
     lo, hi = ts(DL_MIN + "T00:00:00Z"), ts(DL_MAX + "T00:00:00Z")
     out, seen, cnt = [], set(), defaultdict(int)
-    for line in gzip.open(DATA / "markets.jsonl.gz", "rt"):
+    for line in (l for fp in sorted(DATA.glob("markets_*.jsonl.gz")) for l in gzip.open(fp, "rt")):
         m = json.loads(line)
         if m["ticker"] in seen:
             continue
@@ -295,8 +296,13 @@ def run():
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["list", "fetch", "run"])
+    ap.add_argument("--part", default="0/1")
     a = ap.parse_args(argv)
-    {"list": lst, "fetch": fetch, "run": run}[a.cmd]()
+    k, n = map(int, a.part.split("/"))
+    if a.cmd == "list":
+        lst(k, n)
+    else:
+        {"fetch": fetch, "run": run}[a.cmd]()
 
 
 if __name__ == "__main__":
