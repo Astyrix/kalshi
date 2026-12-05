@@ -10,7 +10,9 @@ markets with a linear program, at the listing's best prices and sizes, after
 Kalshi's taker fee. A positive basket is re-priced from each leg's order book.
 
 Every open event is read (no multivariate combos), so this covers all
-categories. Paper only: nothing is sent. Logs to state/ladder_arb/.
+categories. An event can hold several ladders (two players' passing yards,
+each team's winning margin): markets are grouped by their custom_strike, and
+only markets of one group are combined. Paper only: nothing is sent. Logs to state/ladder_arb/.
 
   python -m kbot.ladder_arb --once
   python -m kbot.ladder_arb --minutes 115 --every 900
@@ -20,7 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -46,22 +48,27 @@ def scan(cl):
     for e in evs:
         if e["event_ticker"].startswith("KXMVE"):
             continue
-        ms = [m for m in e.get("markets") or [] if m.get("status") in ("active", "open") and region(m)]
-        if len(ms) < 2:
-            continue
-        n_lad += 1
-        cats[e.get("category")] += 1
-        cc = cheapest(ms)
-        if cc and cc[1] is not None:
-            near.append(cc[1])
-        r = solve(ms)
-        if r:
-            r.update(event=e["event_ticker"], title=e.get("title"), category=e.get("category"),
+        groups = defaultdict(list)          # one event can hold several ladders (two players, two teams' margins):
+        for m in e.get("markets") or []:    # markets measure the same number only if their custom_strike matches
+            if m.get("status") in ("active", "open") and region(m):
+                groups[json.dumps(m.get("custom_strike"), sort_keys=True)].append(m)
+        for key, ms in groups.items():
+            if len(ms) < 2:
+                continue
+            n_lad += 1
+            cats[e.get("category")] += 1
+            cc = cheapest(ms)
+            if cc and cc[1] is not None:
+                near.append(cc[1])
+            r = solve(ms)
+            if not r:
+                continue
+            r.update(event=e["event_ticker"], ladder=key, title=e.get("title"), category=e.get("category"),
                      ts=datetime.now(timezone.utc).isoformat(timespec="seconds"))
             r["confirmed"] = confirm(cl, r) if r["legs"] <= 60 else None
             hits.append(r)
             c = r["confirmed"]
-            log(f"ARB {e['event_ticker']} ({e.get('category')}): +${r['edge_usd']:.2f} on ${r['cost_usd']:.2f} "
+            log(f"ARB {e['event_ticker']} {key[:60]} ({e.get('category')}): +${r['edge_usd']:.2f} on ${r['cost_usd']:.2f} "
                 f"({r['legs']} legs); order books: {('+$%.2f on $%.2f' % (c['edge_usd'], c['cost_usd'])) if c else 'gone'}")
     return len(evs), n_lad, near, hits, cats
 
