@@ -44,7 +44,14 @@ over events AND is positive in both halves (events split at the median close
 date). The 0.5 is an assumed share of the reward; the forward test measures the
 real share. This test says nothing about competition for the reward.
 
+Data fix (2026-12-05, after the first run): Kalshi serves trades older than its
+archive cutoff (Oct 6 2026) only from `historical/trades`; `markets/trades`
+returns none of them, so the first run missed fills in windows before Oct 6.
+`backfill` reads them from the archive and `run` merges both sources. Rules
+and verdict are unchanged.
+
   python -m kbot.lip_deep fetch
+  python -m kbot.lip_deep backfill
   python -m kbot.lip_deep run
 """
 from __future__ import annotations
@@ -59,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .all_mass import Slow
-from .lip_hist import market_meta, programs, read_trades as hist_trades, trades, ts
+from .lip_hist import cutoff, market_meta, merge, programs, read_trades as hist_trades, trades, trades_archived, ts
 from .weather_data import f
 
 DATA = Path("data/lip")
@@ -69,6 +76,7 @@ OUT = Path("reports/lip_deep.json")
 SERIES = ("KXYTVIEWSW", "KXYTVIEWSHIGH", "KXYTVIEWSD", "KXYTVIEWS")
 PRICES = (0.01, 0.02, 0.03)
 H = 3600
+D = 86400
 
 
 def log(s):
@@ -143,6 +151,48 @@ def fetch(gap):
     log("fetch done")
 
 
+def read_backfill():
+    out = defaultdict(list)
+    for fp in sorted(DATA.glob("deep_backfill_*.jsonl.gz")):
+        try:
+            with gzip.open(fp, "rt") as fh:
+                for line in fh:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        break
+                    out[r["market"]] += r["trades"]
+        except (EOFError, OSError):
+            continue
+    return out
+
+
+def backfill(gap):
+    """Trades before Kalshi's archive cutoff, which `markets/trades` does not return (found after the first run)."""
+    cl = Slow(gap)
+    cut = cutoff(cl)
+    by_m, _ = universe()
+    meta = json.loads(META.read_text())
+    done = set(read_backfill())
+    todo = []
+    for r in read_deep():
+        t = r["market"]
+        ws = windows(by_m[t], meta[t]["close_ts"])
+        if ws and min(w[0] for w in ws) < cut and t not in done:
+            todo.append((t, min(w[0] for w in ws), min(cut + D, max(w[1] for w in ws))))
+    log(f"archive cutoff {datetime.fromtimestamp(cut, timezone.utc).isoformat()}; {len(todo)} markets to backfill")
+    with gzip.open(DATA / f"deep_backfill_{int(time.time())}.jsonl.gz", "wt") as fh:
+        for i, (t, a, b) in enumerate(todo):
+            tr = trades_archived(cl, t, a, b)
+            fh.write(json.dumps(dict(market=t, trades=[
+                [x.get("taker_side"), f(x.get("yes_price_dollars")), f(x.get("count_fp")) or 0.0, ts(x["created_time"])]
+                for x in tr])) + "\n")
+            if (i + 1) % 200 == 0:
+                fh.flush()
+                log(f"backfill {i + 1}/{len(todo)}")
+    log("backfill done")
+
+
 def simulate(tr, ws, result, P, model):
     """Fill P&L of a YES bid at P and a NO bid at P over the windows."""
     pnl, filled = 0.0, 0.0
@@ -181,15 +231,16 @@ def run():
     meta = json.loads(META.read_text())
     fees = json.loads((DATA / "deep_series.json").read_text())
     rows = []
+    bf = read_backfill()
     for r in read_deep():
         t = r["market"]
         m = meta[t]
         ws = windows(by_m[t], m["close_ts"])
-        tr = sorted(r["trades"], key=lambda x: x[3])
+        tr = merge(r["trades"], bf.get(t, []))
         rows.append(dict(market=t, event=m["event"], close=m["close_ts"], result=m["result"], ws=ws, tr=tr,
                          reward=sum(w[2] for w in ws)))
     rows = [x for x in rows if x["ws"]]
-    out = dict(declared="2026-12-05", fee_types=fees, markets=len(rows), events=len({x["event"] for x in rows}),
+    out = dict(declared="2026-12-05", archived_trades_merged=sum(len(v) for v in bf.values()), fee_types=fees, markets=len(rows), events=len({x["event"] for x in rows}),
                reward_usd=round(sum(x["reward"] for x in rows), 2), variants={})
     closes = sorted({x["event"]: x["close"] for x in rows}.values())
     med = closes[len(closes) // 2] if closes else 0
@@ -226,10 +277,10 @@ def run():
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["fetch", "run"])
+    ap.add_argument("cmd", choices=["fetch", "backfill", "run"])
     ap.add_argument("--gap", type=float, default=0.3)
     a = ap.parse_args(argv)
-    fetch(a.gap) if a.cmd == "fetch" else run()
+    {"fetch": fetch, "backfill": backfill}.get(a.cmd, lambda g: run())(a.gap)
 
 
 if __name__ == "__main__":

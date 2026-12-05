@@ -38,10 +38,15 @@ its data was downloaded): the same rules and verdict on programs that ended
 Aug 1 - Sep 30 2026, sample seed 12, excluding every market of the first run;
 files tagged "r2" (data/lip/markout_r2_*, reports/lip_markout_r2.json).
 
-  python -m kbot.lip_markout fetch
-  python -m kbot.lip_markout run
-  python -m kbot.lip_markout fetch --tag r2
-  python -m kbot.lip_markout run --tag r2
+Data fix (2026-12-05, after both runs were fetched): Kalshi serves trades older
+than its archive cutoff (Oct 6 2026) only from `historical/trades`;
+`markets/trades` returns none of them, so programs before Oct 6 looked like
+programs without fills (R2 almost entirely). `backfill` reads them from the
+archive and `run` merges both sources. Rules and verdict are unchanged.
+
+  python -m kbot.lip_markout fetch [--tag r2]
+  python -m kbot.lip_markout backfill [--tag r2]
+  python -m kbot.lip_markout run [--tag r2]
 """
 from __future__ import annotations
 
@@ -57,7 +62,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .all_mass import Slow
-from .lip_hist import programs, read_trades as hist_trades, trades, ts
+from .lip_hist import cutoff, merge, programs, read_trades as hist_trades, trades, trades_archived, ts
 from .weather_data import f
 
 DATA = Path("data/lip")
@@ -197,6 +202,51 @@ def fetch(gap):
     log("fetch done")
 
 
+def bf_glob():
+    return f"markout_{TAG}_backfill_*.jsonl.gz" if TAG else "markout_backfill_*.jsonl.gz"
+
+
+def read_backfill():
+    out = defaultdict(list)
+    for fp in sorted(DATA.glob(bf_glob())):
+        try:
+            with gzip.open(fp, "rt") as fh:
+                for line in fh:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        break
+                    out[r["market"]] += r["trades"]
+        except (EOFError, OSError):
+            continue
+    return out
+
+
+def backfill(gap):
+    """Trades before Kalshi's archive cutoff, which `markets/trades` does not return (found after the first run)."""
+    cl = Slow(gap)
+    cut = cutoff(cl)
+    by_m = candidates()
+    done = set(read_backfill())
+    todo = []
+    for r in read_mk():
+        t = r["market"]
+        a = min(ts(p["start_date"]) for p in by_m[t])
+        if a < cut and t not in done:
+            todo.append((t, a, min(cut + D, max(ts(p["end_date"]) for p in by_m[t]))))
+    log(f"archive cutoff {datetime.fromtimestamp(cut, timezone.utc).isoformat()}; {len(todo)} markets to backfill")
+    with gzip.open(DATA / bf_glob().replace("*", str(int(time.time()))), "wt") as fh:
+        for i, (t, a, b) in enumerate(todo):
+            tr = trades_archived(cl, t, a, b)
+            fh.write(json.dumps(dict(market=t, trades=[
+                [x.get("taker_side"), f(x.get("yes_price_dollars")), f(x.get("count_fp")) or 0.0, ts(x["created_time"])]
+                for x in tr])) + "\n")
+            if (i + 1) % 200 == 0:
+                fh.flush()
+                log(f"backfill {i + 1}/{len(todo)}")
+    log("backfill done")
+
+
 def tstat(xs):
     n = len(xs)
     if n < 2:
@@ -212,8 +262,10 @@ def run():
     ser = json.loads(SER.read_text())
     progs, skipped, fees_excl = [], 0, 0
     bucket = defaultdict(lambda: [0.0, 0.0])
+    bf = read_backfill()
     for r in read_mk():
         t = r["market"]
+        r["trades"] = merge(r["trades"], bf.get(t, []))
         m = meta[t]
         s = by_m[t][0]["series_ticker"]
         info = ser.get(s) or {}
@@ -276,7 +328,8 @@ def run():
         c[0] += 1
         c[1] += p["R"]
         c[2] += p["M24"]
-    out = dict(declared="2026-12-05", markets=len({p["market"] for p in progs}), events=len(ev), programs=len(progs),
+    out = dict(declared="2026-12-05", archived_trades_merged=sum(len(v) for v in bf.values()),
+               markets=len({p["market"] for p in progs}), events=len(ev), programs=len(progs),
                maker_fee_markets_excluded=fees_excl, fills_skipped_no_quote=skipped,
                maker_contracts=round(sum(p["q"] for p in progs)), reward_usd=round(R, 2),
                markout_24h_usd=round(M24, 2), markout_1h_usd=round(sum(p["M1"] for p in progs), 2),
@@ -297,12 +350,12 @@ def run():
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["fetch", "run"])
+    ap.add_argument("cmd", choices=["fetch", "backfill", "run"])
     ap.add_argument("--gap", type=float, default=0.3)
     ap.add_argument("--tag", default="", choices=sorted(RUNS))
     a = ap.parse_args(argv)
     use(a.tag)
-    fetch(a.gap) if a.cmd == "fetch" else run()
+    {"fetch": fetch, "backfill": backfill}.get(a.cmd, lambda g: run())(a.gap)
 
 
 if __name__ == "__main__":

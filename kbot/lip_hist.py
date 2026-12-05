@@ -109,6 +109,42 @@ def trades(cl, tk, a, b):
     return out
 
 
+CUTOFF_URL = "historical/cutoff"
+
+
+def cutoff(cl):
+    """Trades created before this time are served only by `historical/trades` (Kalshi archives older data)."""
+    d = cl.get(CUTOFF_URL, {}) or {}
+    return ts(d["trades_created_ts"])
+
+
+def trades_archived(cl, tk, a, b):
+    """Same as trades(), from Kalshi's archive of trades older than the cutoff."""
+    out, cursor = [], None
+    while len(out) < MAX_TRADES:
+        p = {"ticker": tk, "min_ts": int(a), "max_ts": int(b), "limit": 1000}
+        if cursor:
+            p["cursor"] = cursor
+        d = cl.get("historical/trades", p) or {}
+        out += d.get("trades") or []
+        cursor = d.get("cursor")
+        if not cursor or not d.get("trades"):
+            break
+    return out
+
+
+def merge(*lists):
+    """Union of [taker_side, yes_price, count, time] trade lists, without duplicates (the two sources overlap)."""
+    seen, out = set(), []
+    for lst in lists:
+        for x in lst:
+            k = (x[0], x[1], x[2], round(x[3], 3))
+            if k not in seen:
+                seen.add(k)
+                out.append(x)
+    return sorted(out, key=lambda x: x[3])
+
+
 def read_trades():
     """Every complete line of every fetch file (a run killed mid-write loses only its last lines)."""
     for fp in sorted(DATA.glob(TRADES)):
