@@ -85,9 +85,32 @@ def deadline(sub):
         return None
 
 
+class Quick(Slow):
+    """Slow, but a 429 waits 1-4 s instead of up to 30 (the reset header is not seconds), and 4xx is not retried."""
+
+    def get(self, path, params):
+        for a in range(30):
+            w = self.gap - (time.monotonic() - self.last)
+            if w > 0:
+                time.sleep(w)
+            self.last = time.monotonic()
+            try:
+                r = self.s.get(f"https://api.elections.kalshi.com/trade-api/v2/{path}", params=params, timeout=60)
+            except Exception:
+                time.sleep(min(60, 2 * 2 ** a))
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                time.sleep(1 + min(3, a))
+                continue
+            if r.status_code != 200:
+                return None
+            return r.json()
+        return None
+
+
 def lst():
     DATA.mkdir(parents=True, exist_ok=True)
-    cl = Slow(0.25)
+    cl = Quick(0.15)
     ss = [s for s in (cl.get("series", {}) or {}).get("series") or [] if s.get("frequency") in FREQ]
     done = set()
     sf = DATA / "series_done.json"
@@ -123,7 +146,7 @@ def lst():
                     if not cursor or not ms:
                         break
             done.add(t)
-            if i % 250 == 0:
+            if i % 100 == 0:
                 fh.flush()
                 sf.write_text(json.dumps(sorted(done)))
                 log(f"series {i + 1}/{len(ss)}: {n}")
@@ -176,7 +199,7 @@ def fetch():
             done.add(json.loads(line)["ticker"])
     todo = [m for m in U if m["ticker"] not in done and want(m, S)]
     log(f"{len(U)} markets in the universe {cnt}; {len(todo)} to fetch")
-    cl = Slow(0.3)
+    cl = Quick(0.2)
     g = lambda o: f((o or {}).get("close_dollars", (o or {}).get("close")))
     with gzip.open(p, "at") as fh:
         for i, m in enumerate(todo):
