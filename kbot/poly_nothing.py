@@ -131,14 +131,34 @@ def keep(m):
         {"event": ((m.get("events") or [{}])[0] or {}).get("id")}
 
 
+def listed():
+    """Every listed market row from all listing files (a run stopped at the time limit leaves a truncated one)."""
+    for fp in sorted(DATA.glob("markets*.jsonl.gz")):
+        try:
+            for line in gzip.open(fp, "rt"):
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
+        except (EOFError, OSError):
+            pass
+
+
 def lst():
-    """Every market whose endDate is in the window, one day of end dates at a time (keeps offsets small)."""
+    """Every market whose endDate is in the window, one day of end dates at a time (keeps offsets small).
+    If an earlier listing was stopped before it finished, start again at the last end day it holds."""
     DATA.mkdir(parents=True, exist_ok=True)
     n = {"closed": 0, "open": 0}
     t0 = datetime.fromisoformat(END_MIN + "T00:00:00+00:00").timestamp()
     t1 = datetime.fromisoformat(END_MAX + "T00:00:00+00:00").timestamp()
     iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    with gzip.open(DATA / "markets.jsonl.gz", "wt") as fh:
+    out = DATA / "markets.jsonl.gz"
+    if out.exists() and not (DATA / "list_counts.json").exists():
+        last = max((ts(m.get("endDate")) or t0) for m in listed())
+        t0 = t0 + math.floor((last - t0) / 86400) * 86400
+        out = DATA / f"markets_r{int(time.time())}.jsonl.gz"
+        log(f"resuming the listing at {iso(t0)[:10]}")
+    with gzip.open(out, "wt") as fh:
         t = t0
         while t < t1:
             a, b = iso(t), iso(min(t + 86400, t1))
@@ -164,6 +184,8 @@ def lst():
             t += 86400
             if int((t - t0) / 86400) % 30 == 0:
                 log(f"listed to {b[:10]}: {n}")
+            fh.flush()
+    n["closed_unique_all_files"] = len({m["id"] for m in listed()})
     (DATA / "list_counts.json").write_text(json.dumps(n))
     log(f"list done {n}")
 
@@ -173,9 +195,11 @@ def jl(x):
 
 
 def universe():
-    out = []
-    for line in gzip.open(DATA / "markets.jsonl.gz", "rt"):
-        m = json.loads(line)
+    out, seen = [], set()
+    for m in listed():
+        if m["id"] in seen:
+            continue
+        seen.add(m["id"])
         if jl(m["outcomes"]) != ["Yes", "No"] or m.get("sportsMarketType") or (m.get("volumeNum") or 0) < MIN_VOL:
             continue
         q = m.get("question") or ""
