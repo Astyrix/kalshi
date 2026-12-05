@@ -50,6 +50,11 @@ What a pass would NOT show: that Kalshi prices the same questions the same way
 (a separate declared test on Kalshi would follow), or that the edge survives
 in 2027.
 
+Fetch note (2026-12-05, before any price or outcome was read): the first
+listing paged by 500 but gamma returns at most 100 markets a page, so it stopped
+after 100 a month; it was stopped and the listing restarted with paging by the
+count returned. Rules unchanged.
+
   python -m kbot.poly_nothing list
   python -m kbot.poly_nothing fetch
   python -m kbot.poly_nothing run
@@ -127,17 +132,16 @@ def keep(m):
 
 
 def lst():
-    """Every market whose endDate is in the window, a month of end dates at a time."""
+    """Every market whose endDate is in the window, one day of end dates at a time (keeps offsets small)."""
     DATA.mkdir(parents=True, exist_ok=True)
     n = {"closed": 0, "open": 0}
+    t0 = datetime.fromisoformat(END_MIN + "T00:00:00+00:00").timestamp()
+    t1 = datetime.fromisoformat(END_MAX + "T00:00:00+00:00").timestamp()
+    iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     with gzip.open(DATA / "markets.jsonl.gz", "wt") as fh:
-        for y, m in months((2024, 1), (2026, 11)):
-            a = f"{y}-{m:02d}-01T00:00:00Z"
-            ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
-            b = f"{ny}-{nm:02d}-01T00:00:00Z"
-            a, b = max(a, END_MIN + "T00:00:00Z"), min(b, END_MAX + "T00:00:00Z")
-            if a >= b:
-                continue
+        t = t0
+        while t < t1:
+            a, b = iso(t), iso(min(t + 86400, t1))
             for closed in ("true", "false"):
                 off = 0
                 while True:
@@ -145,15 +149,21 @@ def lst():
                                                   "limit": 500, "offset": off})
                     if not d:
                         break
+                    if off >= 20000:
+                        log(f"offset cap at {a[:10]} closed={closed}")
+                        break
                     for x in d:
+                        e = ts(x.get("endDate"))
+                        if e is None or not (t <= e < t + 86400):     # each market once: its own end day
+                            continue
                         if closed == "true":
                             fh.write(json.dumps(keep(x)) + "\n")
                         n["closed" if closed == "true" else "open"] += 1
-                    if len(d) < 500:
-                        break
-                    off += 500
-                    time.sleep(0.15)
-            log(f"listed to {b[:10]}: {n}")
+                    off += len(d)              # gamma returns at most 100 a page whatever the limit
+                    time.sleep(0.1)
+            t += 86400
+            if int((t - t0) / 86400) % 30 == 0:
+                log(f"listed to {b[:10]}: {n}")
     (DATA / "list_counts.json").write_text(json.dumps(n))
     log(f"list done {n}")
 
