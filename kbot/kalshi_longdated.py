@@ -84,8 +84,14 @@ def lst(part=0, parts=1):
     cl = Quick(0.15)
     ss = sorted((s for s in (cl.get("series", {}) or {}).get("series") or [] if s.get("frequency") in FREQ), key=lambda s: s["ticker"])
     ss = ss[part::parts]
-    sf = DATA / f"series_done_{part}.json"
-    done = set(json.loads(sf.read_text())) if sf.exists() else set()
+    sf = DATA / f"series_done_{part}_of_{parts}.json"      # one file per slice; a later, finer slice (1/4 and 3/4 of 1/2) skips what any run finished
+    done = set()
+    for fp in DATA.glob("series_done_*.json"):
+        try:
+            done |= set(json.loads(fp.read_text()))
+        except ValueError:
+            pass
+    mine = set()
     log(f"{len(ss)} series, {len(done)} done")
     n = 0
     with gzip.open(DATA / f"markets_{part}_{int(time.time())}.jsonl.gz", "wt") as fh:      # a new file per run: a killed run leaves a truncated gzip
@@ -115,12 +121,12 @@ def lst(part=0, parts=1):
                     cursor = d.get("cursor")
                     if not cursor or not ms:
                         break
-            done.add(t)
+            mine.add(t)
             if i % 100 == 0:
                 fh.flush()
-                sf.write_text(json.dumps(sorted(done)))
+                sf.write_text(json.dumps(sorted(mine)))
                 log(f"series {i + 1}/{len(ss)}: {n} markets")
-    sf.write_text(json.dumps(sorted(done)))
+    sf.write_text(json.dumps(sorted(mine)))
     log(f"list done: {n} markets")
 
 
