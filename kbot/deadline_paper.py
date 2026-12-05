@@ -20,6 +20,11 @@ market qualify, every 2 hours:
 * settle from Kalshi's result (1 if NO).
 Also kept: the NO bid of each open position at each scan, for a mark.
 
+Book C, added 2026-12-05 ~23:30 UTC as a separate forward test (books A and
+B unchanged): mid above 40c up to 60c. In kalshi_nothing's history this band
+was reported only, not tested (+7.5c a contract, t 2.25); C tests it on live
+markets with the same entry, size and costs.
+
 Paper only: no orders are sent. State in state/deadline_paper/.
 
   python -m kbot.deadline_paper --minutes 115
@@ -41,7 +46,7 @@ from .weather_data import f
 
 STATE = Path("state/deadline_paper")
 QTY = 10
-BOOKS = {"A": (0.05, 0.40), "B": (0.02, 0.0499)}
+BOOKS = {"A": (0.05, 0.40), "B": (0.02, 0.0499), "C": (0.4001, 0.60)}
 
 
 def log(s):
