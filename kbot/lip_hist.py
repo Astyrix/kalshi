@@ -133,15 +133,19 @@ def trades_archived(cl, tk, a, b):
     return out
 
 
-def merge(*lists):
-    """Union of [taker_side, yes_price, count, time] trade lists, without duplicates (the two sources overlap)."""
-    seen, out = set(), []
-    for lst in lists:
-        for x in lst:
-            k = (x[0], x[1], x[2], round(x[3], 3))
-            if k not in seen:
-                seen.add(k)
-                out.append(x)
+def merge(live, archived):
+    """Live trades plus the archived trades that are not already among them. Identical trades (same side, price,
+    size, millisecond) are real and kept; only the overlap between the two sources is dropped, by count."""
+    from collections import Counter
+    key = lambda x: (x[0], x[1], x[2], round(x[3], 3))
+    have = Counter(key(x) for x in live)
+    out = list(live)
+    for x in archived:
+        k = key(x)
+        if have[k] > 0:
+            have[k] -= 1
+        else:
+            out.append(x)
     return sorted(out, key=lambda x: x[3])
 
 
