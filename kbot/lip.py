@@ -61,8 +61,19 @@ B. `paper` (forward test; the rules below are fixed now and not tuned later):
    at the reference price would change other traders' behaviour; queue
    position is approximate.
 
+C. `paper --state state/lip_long --min-close-days 30 --census-file reports/lip_census.json`
+   (declared 2026-12-05 after the long-dated markout test, kbot.lip_markout, passed;
+   rules fixed now): the same quoting, fill and reward rules as B, but only markets
+   that close more than 30 days later; no census of its own (it reads the file the
+   B run writes, whenever that file changes); 20 markets by census reward per day
+   per dollar of capital. These markets will not settle during the test, so
+   inventory is marked at the mid of the last book read (YES best bid and 1 - NO
+   best bid). Success needs rewards + marked inventory P&L > 0 after at least 14
+   days with fills in at least 10 markets, and still > 0 without the best market.
+
   python -m kbot.lip census
   python -m kbot.lip paper --minutes 115
+  python -m kbot.lip paper --minutes 115 --state state/lip_long --min-close-days 30 --census-file reports/lip_census.json
 """
 from __future__ import annotations
 
@@ -262,8 +273,11 @@ def summarize(rows):
 
 
 # ---------------------------------------------------------------- paper
+MIN_CLOSE_S = 6 * 3600                         # variant C raises this to 30 days
+
+
 def eligible(r, tnow):
-    return ("maker" not in str(r.get("fee_type") or "")) and r["close_ts"] > tnow + 6 * 3600 and r["prog_end"] > tnow + 2 * 3600 \
+    return ("maker" not in str(r.get("fee_type") or "")) and r["close_ts"] > tnow + MIN_CLOSE_S and r["prog_end"] > tnow + 2 * 3600 \
         and r["capital"] > 0 and not r["crossed"]
 
 
@@ -370,10 +384,21 @@ def report(st):
     settled = [m for m in ms if m.get("inv_pnl") is not None]
     inv = sum(m["inv_pnl"] for m in settled)
     open_cost = sum(m["sides"][s]["cost"] for m in ms if m.get("inv_pnl") is None for s in ("yes", "no"))
+    mtm = 0.0                                  # open inventory at the mid of the last book read
+    for m in ms:
+        if m.get("inv_pnl") is not None:
+            continue
+        y, n = m["sides"]["yes"], m["sides"]["no"]
+        if not (y["filled"] or n["filled"]):
+            continue
+        yb, nb = y.get("last_best"), n.get("last_best")
+        mid = (yb + 1 - nb) / 2 if yb is not None and nb is not None else (yb if nb is None else 1 - nb)
+        if mid is not None:
+            mtm += y["filled"] * mid + n["filled"] * (1 - mid) - y["cost"] - n["cost"]
     summ = dict(updated=now_iso(), started=st.get("started"), markets=len(st["markets"]),
                 active=sum(1 for m in ms if m.get("active")), rewards_usd=round(rew, 2),
                 settled_with_fills=len(settled), settled_inventory_pnl_usd=round(inv, 2),
-                open_inventory_cost_usd=round(open_cost, 2),
+                open_inventory_cost_usd=round(open_cost, 2), open_inventory_marked_pnl_usd=round(mtm, 2),
                 fills=sum(1 for m in ms for s in ("yes", "no") if m["sides"][s]["filled"] > 0))
     (STATE / "summary.json").write_text(json.dumps(summ, indent=1))
     return summ
@@ -398,11 +423,18 @@ def pick(cl, st, rows, log):
 
 
 def main(argv=None):
+    global STATE, MIN_CLOSE_S
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["census", "paper"])
     ap.add_argument("--minutes", type=float, default=115)
     ap.add_argument("--gap", type=float, default=0.25)
+    ap.add_argument("--state", default=str(STATE))
+    ap.add_argument("--min-close-days", type=float, default=None)
+    ap.add_argument("--census-file", default=None, help="read this census instead of running one (variant C)")
     a = ap.parse_args(argv)
+    STATE = Path(a.state)
+    if a.min_close_days is not None:
+        MIN_CLOSE_S = a.min_close_days * 86400
     log = lambda s: print(f"{now_iso()} {s}", flush=True)
     cl = Slow(a.gap)
     if a.cmd == "census":
@@ -417,9 +449,23 @@ def main(argv=None):
             box["rows"] = census(Slow(a.gap), log)
         except Exception as e:                    # quoting goes on with the markets already picked
             log(f"census error: {e!r}")
-    threading.Thread(target=run_census, daemon=True).start()
+    seen_mtime = [0.0]
+    def read_census():                         # variant C: someone else's census file, read when it changes
+        try:
+            mt = Path(a.census_file).stat().st_mtime
+            if mt > seen_mtime[0]:
+                box["rows"] = json.loads(Path(a.census_file).read_text())["rows"]
+                seen_mtime[0] = mt
+        except (OSError, ValueError, KeyError) as e:
+            log(f"census file not read: {e!r}")
+    if a.census_file:
+        read_census()
+    else:
+        threading.Thread(target=run_census, daemon=True).start()
     while time.time() < end:
         t0 = time.time()
+        if a.census_file:
+            read_census()
         if "rows" in box:
             pick(cl, st, box.pop("rows"), log)
         try:
