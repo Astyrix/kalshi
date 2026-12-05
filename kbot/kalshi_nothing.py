@@ -31,7 +31,16 @@ event (deadlines of one question move together). PASS if the mean per event
 is above 0, t over events >= 2, and both halves (trades before and from the
 median entry date) are positive in total.
 
-Reported, not part of the verdict: bands 2-5c and 40-60c, t over entry months,
+Second declared test (added 2026-12-05 20:05 UTC, after the Polymarket twin's
+run and before any Kalshi candle was fetched or any Kalshi price looked at):
+the Polymarket run's far tail, YES 2-5c, made money outside its declared test
+(288 trades, 1 came true, +1.9c, t 5.4). On Kalshi the 2-5c band (2c <= p <
+5c, same entry, same NO ask plus fee) is the confirmation test of that lead.
+PASS2 under the same rule as the primary. The two tests are judged with
+Holm at 5% (one-sided p from t over events, normal); the verdicts below
+report both raw rules and Holm.
+
+Reported, not part of the verdict: band 40-60c, t over entry months,
 by year, return per year of capital held, how many listed markets were not
 settled.
 
@@ -294,10 +303,18 @@ def run():
         C[x["ticker"]] = x["candles"]
     E = entries(U, C, BAND)
     main = stats(E)
-    ok = bool(main.get("trades")) and main["mean_per_event"] > 0 and (main["t_events"] or 0) >= 2 and main["half1"] > 0 and main["half2"] > 0
+    tail = stats(entries(U, C, (0.02, 0.0499)))
+    rule = lambda r: bool(r.get("trades")) and r["mean_per_event"] > 0 and (r["t_events"] or 0) >= 2 and r["half1"] > 0 and r["half2"] > 0
+    pv = lambda r: 0.5 * math.erfc((r.get("t_events") or 0) / math.sqrt(2)) if r.get("trades") else 1.0
+    ps = sorted([("primary", pv(main)), ("tail_2_5c", pv(tail))], key=lambda x: x[1])
+    holm, alive = {}, True
+    for k, (name, p) in enumerate(ps):
+        alive = alive and p <= 0.05 / (len(ps) - k)
+        holm[name] = alive
     rep = dict(declared="kbot/kalshi_nothing.py docstring", universe=len(U), counts=cnt,
-               with_candles=sum(1 for m in U if C.get(m["ticker"])), primary=main, PASS=ok,
-               reported=dict(band_2_5c=stats(entries(U, C, (0.02, 0.0499))), band_40_60c=stats(entries(U, C, (0.4001, 0.60)))))
+               with_candles=sum(1 for m in U if C.get(m["ticker"])), primary=main, PASS=rule(main) and holm["primary"],
+               tail_2_5c=tail, PASS2=rule(tail) and holm["tail_2_5c"], one_sided_p=dict(ps), holm=holm,
+               reported=dict(band_40_60c=stats(entries(U, C, (0.4001, 0.60)))))
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(rep, indent=1, default=str))
     print(json.dumps(rep, indent=1, default=str))
