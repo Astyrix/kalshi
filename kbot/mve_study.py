@@ -30,6 +30,32 @@ legs, and the YES rate against the mean price in each band.
   python -m kbot.mve_study list --part 0/2
   python -m kbot.mve_study trades
   python -m kbot.mve_study run
+
+Deviations: none in the rules. The run step was changed in 3f5a5d6,
+committed before the sample trades or the run, to stream the hash sample and
+load only sampled tickers, because sorting ~50M rows would not fit in memory;
+same sample, same sums.
+
+Result (2026-12-06, reports/mve_study.json): PASS. 52.9M settled combos
+(3 of the 18 series had any: KXMVECROSSCATEGORY 51.0M, ...CATEGORY0 1.9M,
+-1MISS 491), 97.6B contracts, $4.19B of YES premium at the last price.
+Sellers kept $448M, a 10.7% margin. By close date: mean +$12.8M, t 4.55,
+28 of 35 dates positive, halves +$110M / +$338M. Sample check (2,000 by
+hash): exact P&L +$18.7k against +$28.8k at the last price; same sign,
+about two thirds. Margin by YES price: 0-2c 58.9%, 2-5c 40.2%, 5-10c 33.7%,
+10-25c 23.0%, 25-50c 12.0%, 50-100c -0.3% (YES rate 0.27% against a mean
+price of 0.61% in 0-2c; 76.5% against 77.5% in 50-100c). By legs: 2 legs
+5.7%, 3 9.3%, 4-7 10-11%, 10+ 18.2%.
+
+Post-hoc, descriptive (after the result, not part of the test):
+- Same sample, counting each trade from the maker's side (taker_side "no"
+  means the maker bought YES, e.g. a buyer cashing out; 8% of contracts):
+  makers +$15.9k, 55% of the last-price figure; 20.2% of the YES premium
+  the takers paid, against 26.4% at the last price.
+- Margin by date runs from -15% to +31%; the losing dates (Nov 2, 4, 8, 9,
+  10, 16, Dec 1) are mostly Monday UTC closes, i.e. Sunday NFL slates.
+  Nov 1-10 netted only about +1%, which is why the 10-day interim looked flat.
+- Sellers' P&L is 0.48% of the NO collateral they posted ($93.4B in all).
 """
 from __future__ import annotations
 
