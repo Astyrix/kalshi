@@ -68,10 +68,30 @@ Data notes recorded after listing, before any candle was downloaded (Dec 6):
 * Holdout candidates: 12,001 ladder markets (1,497 events) and 3,965 change
   buckets (793 events).
 
+Result (Dec 6): both FAIL. T1 -7.2c a contract (t -23.6 by event, -6.9 by
+date), T2 -11.7c (t -12.6, -6.2); phi = 0 is no better. The holdout months
+fell steadily while the formation errors were skewed up by price-cycle jumps,
+and the market's own prices are well calibrated. Change buckets close within
+minutes of AAA's update (median 08:33 UTC), so there is no locked window.
+
+T3, declared Dec 6 after T1/T2 and before any formation-period candle was
+downloaded. In the T1/T2 holdout, the side priced 95-99c made +0.6c a contract
+on ladders (t 2.7) and +1.1c on change buckets (t 4.9) at the ask, while
+favorites at 60-95c lost to the spread. That was found by looking, so it is
+tested on data not yet seen: ladder markets (KXAAAGASD and KXAAAGASD<ST>)
+with event dates up to Oct 15 2026 (the formation period, whose prices were
+never downloaded), strikes within 2 cents of x[d-1], the same 22:00 UTC quote.
+Buy the side whose mid is 95-99c (YES if the mid is at least 50c, else NO,
+with the favorite's mid in [0.95, 0.99]) at its ask, no slippage, skipping a
+side with no offer; taker fee on 100 contracts; hold to settlement. Pass:
+mean per event > 0, t >= 2 by event and by date, both halves positive.
+
   python -m kbot.gas_momentum list
   python -m kbot.gas_momentum fit
   python -m kbot.gas_momentum fetch --part 0/2
   python -m kbot.gas_momentum run
+  python -m kbot.gas_momentum fetch --set form --part 0/2
+  python -m kbot.gas_momentum fav
 """
 from __future__ import annotations
 
@@ -248,11 +268,14 @@ def fit():
     print(json.dumps({k: v for k, v in out.items() if k not in ("z", "scale")}, indent=1))
 
 
-def candidates(M, X):
+def candidates(M, X, form=False):
     out = []
     for m in M:
         d = m["E"]
-        if d > HOLD_END or d <= FORM_END:
+        if form:
+            if d > FORM_END or m["kind"] != "ladder":
+                continue
+        elif d > HOLD_END or d <= FORM_END:
             continue
         x1 = X[m["state"]].get(d - DAY)
         x2 = X[m["state"]].get(d - 2 * DAY)
@@ -283,10 +306,10 @@ def read_candles():
     return C
 
 
-def fetch(part=0, parts=1):
+def fetch(part=0, parts=1, form=False):
     M = markets()
     X, _ = values(M)
-    allm = sorted(candidates(M, X), key=lambda m: m["ticker"])
+    allm = sorted(candidates(M, X, form), key=lambda m: m["ticker"])
     done = set(read_candles())
     todo = [m for m in allm[part::parts] if m["ticker"] not in done]
     log(f"{len(allm)} candidate markets; part {part}/{parts}: {len(todo)} to fetch")
@@ -410,13 +433,53 @@ def run():
     print(json.dumps(rep, indent=1, default=str)[:7000])
 
 
+def fav_entries(U, C):
+    out = []
+    for m in U:
+        at = m["E"] - 2 * 3600
+        if ts(m["open_time"]) >= at:
+            continue
+        q = quote(C, m, at)
+        if not q:
+            continue
+        _, b, a = q
+        mid = (a + b) / 2
+        side = "yes" if mid >= 0.5 else "no"
+        if not 0.95 <= max(mid, 1 - mid) <= 0.99:
+            continue
+        if (side == "yes" and a > 0.99) or (side == "no" and b < 0.01):
+            continue
+        buy = a if side == "yes" else 1 - b
+        out.append(dict(ticker=m["ticker"], event=m["event"], d=at, p=mid, buy=buy, fee=taker_fee(buy, 100),
+                        no=1.0 if m["result"] == side else 0.0, days=1.0, category=m["series"], side=side))
+    return out
+
+
+def fav():
+    M = markets()
+    X, _ = values(M)
+    C = read_candles()
+    U = candidates(M, X, form=True)
+    E = fav_entries(U, C)
+    r = dict(stats(E), **by_date(E))
+    r["PASS"] = bool(r.get("trades")) and r["mean_per_event"] > 0 and (r["t_events"] or 0) >= 2 and (r.get("t_dates") or 0) >= 2 \
+        and r["half1"] > 0 and r["half2"] > 0
+    rep = dict(declared="kbot/gas_momentum.py docstring, T3", candidates=len(U),
+               with_quote=sum(1 for m in U if quote(C, m, m["E"] - 2 * 3600)), T3_favorite_95_99=r,
+               losses=sum(e["no"] == 0 for e in E), yes_side=sum(e["side"] == "yes" for e in E))
+    out = REPORT.with_name("gas_momentum_fav.json")
+    out.write_text(json.dumps(rep, indent=1, default=str))
+    print(json.dumps(rep, indent=1, default=str)[:4000])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["list", "fit", "fetch", "run"])
+    ap.add_argument("cmd", choices=["list", "fit", "fetch", "run", "fav"])
     ap.add_argument("--part", default="0/1")
+    ap.add_argument("--set", default="hold", choices=["hold", "form"])
     a = ap.parse_args(argv)
     k, n = map(int, a.part.split("/"))
-    {"list": lst, "fit": fit, "fetch": lambda: fetch(k, n), "run": run}[a.cmd]()
+    {"list": lst, "fit": fit, "fetch": lambda: fetch(k, n, a.set == "form"), "run": run, "fav": fav}[a.cmd]()
 
 
 if __name__ == "__main__":
