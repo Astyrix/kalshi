@@ -14,6 +14,32 @@ side wins, and on every tick outputs one of four states per direction:
 
 **It never places real orders.** Live mode is paper trading only.
 
+## Where things stand (Dec 6 2026)
+
+Every test below was declared in a committed file before its data was
+downloaded; the full rows are in the study tables further down. Paper only.
+
+**Passed a declared historical test, now in forward paper tests:**
+
+| Strategy | Historical result | Forward test (started) |
+|---|---|---|
+| NO on Kalshi "Before <date>" deadline markets, YES 5-40c (`kalshi_nothing`) | 1,198 trades / 710 events, +5.6c a contract, t 4.55, both halves positive; about 18% a year on capital, median hold 92 days. YES 2-5c tail: +1.1c, t 4.85. Other wordings out of sample: +7.3c, t 1.94 (just misses). | `deadline_paper` books A (5-40c), B (2-5c), C (40-60c), D (non-deadline 2-5c rule from `snap_mass`), Dec 5-6; ~1,970 positions, none settled yet. Depth at the ask: median 5 contracts (A) and 107 (B), the deepest tenth 241-3,500+. |
+| Liquidity rewards, 1c bids on both sides of YouTube-views markets (`lip_deep`) | Fills cost 9.7% of the $274,630 paid over 204 events; at half the reward, +$111k, t 16.6, both halves positive | `lip paper` variant B (top 20, Dec 5): $143 modeled reward in 23 h on about $500, first settlement Dec 8. Variant F (top 100, Dec 6). |
+| Liquidity rewards in long-dated markets (`lip_markout`) | Rewards beat makers' 24 h markout, t 4.83; replication on Aug-Sep programs passes | Variant C (Dec 5): $239 modeled reward in 17 h; inventory marked -$208. Variant E (deadline markets, NO side only, Dec 6). |
+| Weather tail-NO at 99c when the forecast agrees (`weather_xtest`) | Passes on 11 new cities, but only +0.11c in the truly out-of-sample months (about $0.20 a day) | `weather_paper` (Dec 4): 13 settled, 0 losses. Too small to matter. |
+
+**Failed** (no edge after costs): BTC 15-minute models and their mass search;
+late favorites and long shots; daily index/FX/commodity tails; natural gas;
+the all-category hourly rules out of sample; basket, ladder, date and
+cross-venue arbitrage; game winners vs Polymarket; long-dated non-deadline
+NO; economic-release favorites; Polymarket deadline and far-tail NO;
+copying Polymarket's past winners; mention markets; Rotten Tomatoes score
+drift.
+
+Still open: whether the modeled reward share holds and what fills cost
+forward (variants B, C, E, F); whether deadline NO keeps its edge as
+positions settle (months); the real-money question is the user's to decide.
+
 ## Install
 
 ```bash
