@@ -25,6 +25,14 @@ B unchanged): mid above 40c up to 60c. In kalshi_nothing's history this band
 was reported only, not tested (+7.5c a contract, t 2.25); C tests it on live
 markets with the same entry, size and costs.
 
+Book D, added 2026-12-06 ~05:00 UTC, a forward test of the one non-deadline
+pattern that survived kbot/snap_mass.py's holdout (Holm): NO at YES mid 2c to
+under 5c on markets that are NOT deadline questions (subtitle not starting
+"Before"), in events of at most 5 markets, open at least 60 days, with
+latest_expiration_time at least 7 days ahead, series frequency as above.
+Same size and costs. In history this part had 139 trades, 0 losses, +1.2c
+a contract; it is data-mined, so only a forward test can say more.
+
 Paper only: no orders are sent. State in state/deadline_paper/.
 
   python -m kbot.deadline_paper --minutes 115
@@ -46,7 +54,8 @@ from .weather_data import f
 
 STATE = Path("state/deadline_paper")
 QTY = 10
-BOOKS = {"A": (0.05, 0.40), "B": (0.02, 0.0499), "C": (0.4001, 0.60)}
+BOOKS = {"A": (0.05, 0.40), "B": (0.02, 0.0499), "C": (0.4001, 0.60), "D": (0.02, 0.0499)}
+DEADLINE_BOOKS = ("A", "B", "C")
 
 
 def log(s):
@@ -93,10 +102,16 @@ class Freq:
 
 
 def book_of(p):
-    for b, (lo, hi) in BOOKS.items():
+    for b in DEADLINE_BOOKS:
+        lo, hi = BOOKS[b]
         if lo <= p <= hi:
             return b
     return None
+
+
+def in_book(bk, p):
+    lo, hi = BOOKS[bk]
+    return lo <= p <= hi
 
 
 def cycle(cl, fq, st):
@@ -112,14 +127,22 @@ def cycle(cl, fq, st):
             live[m["ticker"]] = m
             if m["ticker"] in st:
                 continue
-            dl = deadline(m.get("yes_sub_title") or "")
+            sub = m.get("yes_sub_title") or ""
+            dl = deadline(sub)
             o = tsz(m.get("open_time"))
-            if not dl or dl - now < 7 * 86400 or not o or o > now - 2 * 86400:
-                continue
             b, a = f(m.get("yes_bid_dollars")), f(m.get("yes_ask_dollars"))
-            if not b or not a or not 0 < a - b <= 0.10:
+            if not o or not b or not a or not 0 < a - b <= 0.10:
                 continue
-            bk = book_of((a + b) / 2)
+            if dl:
+                if dl - now < 7 * 86400 or o > now - 2 * 86400:
+                    continue
+                bk = book_of((a + b) / 2)
+            else:                                   # book D: not a deadline question
+                lat = tsz(m.get("latest_expiration_time"))
+                if (sub.lower().startswith("before") or not lat or lat - now < 7 * 86400 or o > now - 60 * 86400
+                        or len(e.get("markets") or []) > 5 or not in_book("D", (a + b) / 2)):
+                    continue
+                bk = "D"
             if bk:
                 cand.append((e, m, bk))
     entered = 0
@@ -134,7 +157,7 @@ def cycle(cl, fq, st):
             continue
         ybid, depth = yes[-1]
         yask = round(1 - no[-1][0], 4)
-        if not 0 < yask - ybid <= 0.10 or book_of((yask + ybid) / 2) != bk:      # re-check on the book itself
+        if not 0 < yask - ybid <= 0.10 or not in_book(bk, (yask + ybid) / 2):      # re-check on the book itself
             continue
         px = round(1 - ybid, 4)
         st[m["ticker"]] = dict(ticker=m["ticker"], event=e["event_ticker"], series=e["series_ticker"],
