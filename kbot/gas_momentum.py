@@ -56,6 +56,18 @@ per series; and for change buckets the winning bucket's ask at 08, 12 and
 16 UTC on the event date (whether the result is visible before the market
 closes, as with weather locks).
 
+Data notes recorded after listing, before any candle was downloaded (Dec 6):
+* The fit gave phi = 0.575 on 1,271 formation pairs over 51 series.
+* Change buckets dated Nov 11-18 have no dollar values in their subtitles
+  ("Up at least 0.5c but less than 1.5c/gal"), so x is unknown for those days
+  and those events, and the day after, are skipped. State ladders end Nov
+  10-14, so ladder values and subtitle values never cover the same day and
+  the planned cross-check has nothing to compare; instead, the change the
+  subtitle values imply is checked against which bucket settled YES: 743 of
+  743 agree.
+* Holdout candidates: 12,001 ladder markets (1,497 events) and 3,965 change
+  buckets (793 events).
+
   python -m kbot.gas_momentum list
   python -m kbot.gas_momentum fit
   python -m kbot.gas_momentum fetch --part 0/2
