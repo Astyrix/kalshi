@@ -190,15 +190,15 @@ def read_candles():
     return C
 
 
-def fetch():
+def fetch(part=0, parts=1):
     U, cnt = universe()
     S = snaps()
     done = set(read_candles())
-    todo = [m for m in U if m["ticker"] not in done]
+    todo = [m for m in U if m["ticker"] not in done][part::parts]       # --part k/n: n download streams, each its own file
     log(f"{len(U)} markets sampled {cnt}; {len(todo)} to fetch")
     cl = Quick(0.2)
     g = lambda o: f((o or {}).get("close_dollars", (o or {}).get("close")))
-    with gzip.open(DATA / f"candles_{int(time.time())}.jsonl.gz", "wt") as fh:
+    with gzip.open(DATA / f"candles_{int(time.time())}_{part}.jsonl.gz", "wt") as fh:
         for i, m in enumerate(todo):
             w = want(m, S)
             a, b = int(w[0] - 3 * 86400), int(w[-1] + 3600)
@@ -255,7 +255,7 @@ def main(argv=None):
     ap.add_argument("--part", default="0/1")
     a = ap.parse_args(argv)
     k, n = map(int, a.part.split("/"))
-    {"list": lambda: lst(k, n), "fetch": fetch, "run": run}[a.cmd]()
+    {"list": lambda: lst(k, n), "fetch": lambda: fetch(k, n), "run": run}[a.cmd]()
 
 
 if __name__ == "__main__":
