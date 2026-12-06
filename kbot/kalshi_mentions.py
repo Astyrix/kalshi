@@ -45,6 +45,18 @@ the median entry date) positive, and Holm.
 Reported, not part of the verdict: NO at 2-5c; 40-60c each side; entry a day
 earlier (d - 1 day, same bands); by series; by year; t over months.
 
+Deviation, 2026-12-06, after the listing and before any price or outcome
+was read (only open and close times): for earnings calls the ticker date is
+often an outer deadline, not the call ("KXEARNINGSMENTIONAAPL-26JUN30"
+closed on Jan 30), which is why the series filter flagged 100 of 188
+earnings series. Mention markets close together when the call ends (96.7% of
+earnings events have all closes within an hour), so for earnings calls only:
+D = 00:00 UTC of the day of (the event's median close time - 8 h), which is
+the evening before the call for calls that end between 08:00 and 08:00 UTC
+the next day; events whose closes spread over 6 h or more are dropped; the
+series filter is not applied to them. "Other" keeps the declared ticker date
+and series filter. A first candle download was stopped and deleted unread.
+
   python -m kbot.kalshi_mentions list --part 0/2     # and 1/2
   python -m kbot.kalshi_mentions fetch --part 0/2    # and 1/2
   python -m kbot.kalshi_mentions run
@@ -157,18 +169,43 @@ def universe():
         if m["ticker"] in seen:
             continue
         seen.add(m["ticker"])
-        D, c = event_date(m), ts(m.get("close_time"))
-        if D is None or not c:
-            cnt["no_event_date"] += 1
+        c = ts(m.get("close_time"))
+        if not c:
+            cnt["no_close_time"] += 1
             continue
-        if c < D - DAY:
-            rolling.add(m["series"])
-        m["D"] = D
+        m["c"] = c
+        if group(m["series"]) == "other":
+            D = event_date(m)
+            if D is None:
+                cnt["no_event_date"] += 1
+                continue
+            if c < D - DAY:
+                rolling.add(m["series"])
+            m["D"] = D
         ms.append(m)
+    closes = defaultdict(list)
+    for m in ms:
+        if group(m["series"]) == "earnings":
+            closes[m["event"]].append(m["c"])
+    eD = {}
+    for e, cs in closes.items():
+        cs = sorted(cs)
+        if cs[-1] - cs[0] >= 6 * 3600:
+            cnt["earnings_events_close_spread_6h"] += 1
+            continue
+        eD[e] = ((cs[len(cs) // 2] - 8 * 3600) // DAY) * DAY
+    kept = []
+    for m in ms:
+        if group(m["series"]) == "earnings":
+            if m["event"] not in eD:
+                continue
+            m["D"] = eD[m["event"]]
+        kept.append(m)
+    ms = kept
     cnt["rolling_series_dropped"] = len(rolling)
     ev = {"earnings": defaultdict(list), "other": defaultdict(list)}
     for m in ms:
-        c, o = ts(m["close_time"]), ts(m.get("open_time"))
+        c, o = m["c"], ts(m.get("open_time"))
         if m["series"] in rolling:
             cnt["in_rolling_series"] += 1
             continue
