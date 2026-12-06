@@ -86,18 +86,25 @@ def wallets():
     api = Api()
     s = requests.Session()
     s.headers["user-agent"] = "kbot-research/0.1"
-    mk, off = {}, 0
-    while True:
-        r = s.get(GAMMA, params={"closed": "true", "end_date_min": "2026-06-15T00:00:00Z", "end_date_max": "2026-09-01T00:00:00Z",
-                                 "volume_num_min": 10000, "limit": 100, "offset": off}, timeout=60)
-        ms = r.json() if r.status_code == 200 else []
-        for m in ms:
-            if m.get("conditionId") and kind(m.get("question")) != "crypto_updown":
-                mk[m["conditionId"]] = m.get("question")
-        if not ms:
-            break
-        off += len(ms)
-        time.sleep(0.12)
+    mk, capped_days = {}, []
+    for day in range((H0 - int(datetime(2026, 6, 15, tzinfo=timezone.utc).timestamp())) // 86400):
+        a = datetime.fromtimestamp(H0 - (day + 1) * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        b = datetime.fromtimestamp(H0 - day * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        off = 0
+        while True:                                  # gamma refuses offsets past 2,000: one day at a time
+            r = s.get(GAMMA, params={"closed": "true", "end_date_min": a, "end_date_max": b,
+                                     "volume_num_min": 10000, "limit": 100, "offset": off}, timeout=60)
+            ms = r.json() if r.status_code == 200 else []
+            if r.status_code == 422:
+                capped_days.append(a[:10])
+            for m in ms:
+                if m.get("conditionId") and kind(m.get("question")) != "crypto_updown":
+                    mk[m["conditionId"]] = m.get("question")
+            if not ms:
+                break
+            off += len(ms)
+            time.sleep(0.1)
+    log(f"days that hit gamma's offset cap: {capped_days}")
     pick_m = sorted(mk, key=h)[:N_MK]
     log(f"{len(mk)} formation markets, {len(pick_m)} sampled")
     seen = set()
