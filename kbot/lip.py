@@ -65,6 +65,13 @@ E. (added 2026-12-06, before any E result) the same paper rules on deadline
    result (lip_markout) with the deadline-NO edge (kalshi_nothing): fills are
    NO contracts, the side history says is overpriced least. Census read from
    the shared census file. `--deadline-only --sides no --state state/lip_deadline`.
+F. (added 2026-12-06, before any F result) variant B's rules on YouTube-views
+   markets only (series KXYTVIEWS*), the top 100 by census ours/day per
+   dollar instead of the top 20, both sides, from the shared census file.
+   Asks whether B's reward share holds further down the list, where the
+   books are deeper and the capital per market larger (the census models
+   $1,020/day on $22k for the top 100 vs $214/day on $500 for the top 20).
+   `--series-prefix KXYTVIEWS --max-markets 100 --state state/lip_youtube`.
    Known limits: one read a minute stands in for one a second; a real 1,000-lot
    at the reference price would change other traders' behaviour; queue
    position is approximate.
@@ -286,6 +293,8 @@ MIN_CLOSE_S = 6 * 3600                         # variant C raises this to 30 day
 
 DEADLINE_ONLY = False
 SIDES = ("yes", "no")
+SERIES_PREFIX = ""
+MAX_MARKETS = 20
 
 
 def deadline_ok(r, tnow):
@@ -302,7 +311,8 @@ def deadline_ok(r, tnow):
 
 def eligible(r, tnow):
     return ("maker" not in str(r.get("fee_type") or "")) and r["close_ts"] > tnow + MIN_CLOSE_S and r["prog_end"] > tnow + 2 * 3600 \
-        and r["capital"] > 0 and not r["crossed"] and (not DEADLINE_ONLY or deadline_ok(r, tnow))
+        and r["capital"] > 0 and not r["crossed"] and (not DEADLINE_ONLY or deadline_ok(r, tnow)) \
+        and str(r.get("series") or "").startswith(SERIES_PREFIX)
 
 
 def load_state():
@@ -434,7 +444,7 @@ def pick(cl, st, rows, log):
     active = [tk for tk, m in st["markets"].items() if m.get("active")]
     cand = sorted((r for r in rows if eligible(r, tnow) and r["ticker"] not in active),
                   key=lambda r: -r["ours_per_day"] / r["capital"])
-    for r in cand[:max(0, 20 - len(active))]:
+    for r in cand[:max(0, MAX_MARKETS - len(active))]:
         mi = (cl.get(f"markets/{r['ticker']}", {}) or {}).get("market") or {}
         st["markets"][r["ticker"]] = dict(
             active=True, series=r["series"], title=r["title"], yes_sub=r["yes_sub"], target=r["target"], df=r["df"],
@@ -447,7 +457,7 @@ def pick(cl, st, rows, log):
 
 
 def main(argv=None):
-    global STATE, MIN_CLOSE_S, DEADLINE_ONLY, SIDES
+    global STATE, MIN_CLOSE_S, DEADLINE_ONLY, SIDES, SERIES_PREFIX, MAX_MARKETS
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["census", "paper"])
     ap.add_argument("--minutes", type=float, default=115)
@@ -457,10 +467,13 @@ def main(argv=None):
     ap.add_argument("--census-file", default=None, help="read this census instead of running one (variant C)")
     ap.add_argument("--deadline-only", action="store_true", help="variant E: 'Before <date>' markets, YES mid 2-60c")
     ap.add_argument("--sides", default="yes,no", help="sides to quote, e.g. 'no' (variant E)")
+    ap.add_argument("--series-prefix", default="", help="only series starting with this (variant F: KXYTVIEWS)")
+    ap.add_argument("--max-markets", type=int, default=20, help="markets quoted at once (variant F: 100)")
     a = ap.parse_args(argv)
     STATE = Path(a.state)
     DEADLINE_ONLY = a.deadline_only
     SIDES = tuple(x for x in a.sides.split(",") if x in ("yes", "no"))
+    SERIES_PREFIX, MAX_MARKETS = a.series_prefix, a.max_markets
     if a.min_close_days is not None:
         MIN_CLOSE_S = a.min_close_days * 86400
     log = lambda s: print(f"{now_iso()} {s}", flush=True)
