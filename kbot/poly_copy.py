@@ -7,9 +7,9 @@ how they were chosen. This test picks wallets with information available on
 2026-09-01 only, then copies what they bought after that date.
 
 Universe
-  * Wallets seen on the public trade tape in 400 five-minute windows spread
-    over the formation period (window starts by SHA-1 of the window index),
-    deduplicated, then the first N_WAL wallets by SHA-1 of the address.
+  * Wallets that traded during the formation period (see the deviation
+    below), deduplicated, then the first N_WAL wallets by SHA-1 of the
+    address.
   * Each wallet's trades from 2026-06-01 to 2026-11-01 (data-api v2 /trades
     with start/end). A wallet with CAP_W or more trades in that span is a bot
     or market maker nobody can copy by hand: excluded, and counted.
@@ -44,6 +44,16 @@ Holdout (trades 2026-09-01 .. 2026-11-01, markets resolved by the download):
     sports vs other, holdout copies dropped because the market has not
     resolved, per-copy break-even slippage.
 
+Deviation, 2026-12-06, before any result: the declared wallet source does
+not work. The public tape ignores start/end (every window returned today's
+trades), so it would have picked wallets active today, which favors wallets
+that did well in the holdout. Wallets come instead from formation-period
+markets: gamma markets closed, with endDate 2026-06-15 .. 2026-09-01, $10k+
+volume, not "Up or Down"; the first N_MK of them by SHA-1 of the condition
+id; their trades (data-api by condition_id, up to 3,000 each) with timestamp
+in the formation period; every wallet in those trades. The download of the
+first sample was stopped and deleted unread.
+
 Usage: python -m kbot.poly_copy wallets | fetch --part 0/2 | markets | run
 """
 import argparse
@@ -64,7 +74,7 @@ DATA = Path("data/poly_copy")
 REPORT = Path("reports/poly_copy.json")
 GAMMA = "https://gamma-api.polymarket.com/markets"
 F0, H0, H1 = (int(datetime(*d, tzinfo=timezone.utc).timestamp()) for d in ((2026, 6, 1), (2026, 9, 1), (2026, 11, 1)))
-N_WIN, N_WAL, CAP_W, MIN_MK, SLIP = 400, 4000, 6000, 10, 0.01
+N_MK, N_WAL, CAP_W, MIN_MK, SLIP = 800, 4000, 6000, 10, 0.01
 
 
 def h(x):
@@ -74,17 +84,32 @@ def h(x):
 def wallets():
     DATA.mkdir(parents=True, exist_ok=True)
     api = Api()
-    span = H0 - F0 - 300
+    s = requests.Session()
+    s.headers["user-agent"] = "kbot-research/0.1"
+    mk, off = {}, 0
+    while True:
+        r = s.get(GAMMA, params={"closed": "true", "end_date_min": "2026-06-15T00:00:00Z", "end_date_max": "2026-09-01T00:00:00Z",
+                                 "volume_num_min": 10000, "limit": 500, "offset": off}, timeout=60)
+        ms = r.json() if r.status_code == 200 else []
+        for m in ms:
+            if m.get("conditionId") and kind(m.get("question")) != "crypto_updown":
+                mk[m["conditionId"]] = m.get("question")
+        if len(ms) < 500:
+            break
+        off += 500
+        time.sleep(0.12)
+    pick_m = sorted(mk, key=h)[:N_MK]
+    log(f"{len(mk)} formation markets, {len(pick_m)} sampled")
     seen = set()
-    for i in range(N_WIN):
-        t = F0 + int(h(f"win{i}")[:12], 16) % span
-        for tr in (api.get("trades", {"start": t, "end": t + 300, "limit": 1000}) or {}).get("data") or []:
-            seen.add(tr["proxy_wallet"].lower())
-        if (i + 1) % 50 == 0:
-            log(f"windows {i + 1}/{N_WIN}, {len(seen)} wallets")
+    for i, cid in enumerate(pick_m):
+        for tr in api.pages("trades", {"condition_id": cid}, 3000):
+            if F0 <= tr["timestamp"] < H0:
+                seen.add(tr["proxy_wallet"].lower())
+        if (i + 1) % 100 == 0:
+            log(f"markets {i + 1}/{len(pick_m)}, {len(seen)} wallets")
     pick = sorted(seen, key=h)[:N_WAL]
-    (DATA / "wallets.json").write_text(json.dumps(dict(seen=len(seen), wallets=pick)))
-    log(f"{len(seen)} wallets on the tape, {len(pick)} picked")
+    (DATA / "wallets.json").write_text(json.dumps(dict(markets=len(mk), sampled_markets=len(pick_m), seen=len(seen), wallets=pick)))
+    log(f"{len(seen)} formation wallets, {len(pick)} picked")
 
 
 def read_trades():
