@@ -57,6 +57,14 @@ B. `paper` (forward test; the rules below are fixed now and not tuned later):
    * report: rewards, settled inventory P&L, open inventory at the last mid,
      capital, per market and in total. Success needs rewards + inventory P&L
      > 0 over at least 14 days and at least 30 settled markets with fills.
+E. (added 2026-12-06, before any E result) the same paper rules on deadline
+   markets only, NO side only: markets whose yes_sub_title kalshi_nothing
+   reads as "Before <date>" at least 7 days ahead, YES mid 2-60c in the
+   census, quoting a NO bid at the NO side's Reference Price and never a YES
+   bid (so at most half the snapshot score). It joins the long-dated reward
+   result (lip_markout) with the deadline-NO edge (kalshi_nothing): fills are
+   NO contracts, the side history says is overpriced least. Census read from
+   the shared census file. `--deadline-only --sides no --state state/lip_deadline`.
    Known limits: one read a minute stands in for one a second; a real 1,000-lot
    at the reference price would change other traders' behaviour; queue
    position is approximate.
@@ -276,9 +284,25 @@ def summarize(rows):
 MIN_CLOSE_S = 6 * 3600                         # variant C raises this to 30 days
 
 
+DEADLINE_ONLY = False
+SIDES = ("yes", "no")
+
+
+def deadline_ok(r, tnow):
+    from .kalshi_nothing import deadline
+    dl = deadline(r.get("yes_sub") or "")
+    if not dl or dl < tnow + 7 * 86400:
+        return False
+    yb, nb = (r.get("yes") or {}).get("best"), (r.get("no") or {}).get("best")
+    if yb is None or nb is None:
+        return False
+    mid = (yb + 1 - nb) / 2
+    return 0.02 <= mid <= 0.60
+
+
 def eligible(r, tnow):
     return ("maker" not in str(r.get("fee_type") or "")) and r["close_ts"] > tnow + MIN_CLOSE_S and r["prog_end"] > tnow + 2 * 3600 \
-        and r["capital"] > 0 and not r["crossed"]
+        and r["capital"] > 0 and not r["crossed"] and (not DEADLINE_ONLY or deadline_ok(r, tnow))
 
 
 def load_state():
@@ -331,7 +355,7 @@ def paper_cycle(cl, st, info_cache, log):
         tr = sorted(tr, key=lambda t: t.get("created_time", ""))
         ranges = mk["ranges"]
         snap = 0.0
-        for side in ("yes", "no"):
+        for side in SIDES:
             sd = mk["sides"][side]
             o = sd.get("order")
             if o:
@@ -423,7 +447,7 @@ def pick(cl, st, rows, log):
 
 
 def main(argv=None):
-    global STATE, MIN_CLOSE_S
+    global STATE, MIN_CLOSE_S, DEADLINE_ONLY, SIDES
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["census", "paper"])
     ap.add_argument("--minutes", type=float, default=115)
@@ -431,8 +455,12 @@ def main(argv=None):
     ap.add_argument("--state", default=str(STATE))
     ap.add_argument("--min-close-days", type=float, default=None)
     ap.add_argument("--census-file", default=None, help="read this census instead of running one (variant C)")
+    ap.add_argument("--deadline-only", action="store_true", help="variant E: 'Before <date>' markets, YES mid 2-60c")
+    ap.add_argument("--sides", default="yes,no", help="sides to quote, e.g. 'no' (variant E)")
     a = ap.parse_args(argv)
     STATE = Path(a.state)
+    DEADLINE_ONLY = a.deadline_only
+    SIDES = tuple(x for x in a.sides.split(",") if x in ("yes", "no"))
     if a.min_close_days is not None:
         MIN_CLOSE_S = a.min_close_days * 86400
     log = lambda s: print(f"{now_iso()} {s}", flush=True)
