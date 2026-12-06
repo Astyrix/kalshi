@@ -116,7 +116,9 @@ def sampled(t):
 
 
 def trades():
-    R = sorted((m for m in rows() if m["p"] is not None), key=lambda m: sampled(m["t"]))[:SAMPLE]
+    import heapq
+    R = [m for _, _, m in heapq.nsmallest(SAMPLE, ((sampled(m["t"]), m["t"], m) for m in rows() if m["p"] is not None),
+                                          key=lambda x: (x[0], x[1]))]
     cl = Quick(0.2)
     out = DATA / "sample_trades.jsonl.gz"
     done = set()
@@ -195,7 +197,13 @@ def run():
     chk = {}
     sp = DATA / "sample_trades.jsonl.gz"
     if sp.exists():
-        M = {m["t"]: m for m in rows()}
+        want = set()
+        for line in gzip.open(sp, "rt"):
+            try:
+                want.add(json.loads(line)["t"])
+            except ValueError:
+                continue
+        M = {m["t"]: m for m in rows() if m["t"] in want}
         ex = ap = 0.0
         n = 0
         for line in gzip.open(sp, "rt"):
