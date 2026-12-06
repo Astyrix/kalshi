@@ -103,7 +103,7 @@ def fetch(part, parts):
     api = Api(gap=0.1)
     ws = json.loads((DATA / "wallets.json").read_text())["wallets"]
     done = set(read_trades())
-    todo = [w for w in ws if w not in done][part::parts]
+    todo = [w for w in ws[part::parts] if w not in done]
     log(f"fetch part {part}/{parts}: {len(todo)} wallets")
     with gzip.open(DATA / f"trades_{int(time.time())}_{part}.jsonl.gz", "wt") as fh:
         for i, w in enumerate(todo):
