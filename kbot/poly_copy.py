@@ -89,14 +89,14 @@ def wallets():
     mk, off = {}, 0
     while True:
         r = s.get(GAMMA, params={"closed": "true", "end_date_min": "2026-06-15T00:00:00Z", "end_date_max": "2026-09-01T00:00:00Z",
-                                 "volume_num_min": 10000, "limit": 500, "offset": off}, timeout=60)
+                                 "volume_num_min": 10000, "limit": 100, "offset": off}, timeout=60)
         ms = r.json() if r.status_code == 200 else []
         for m in ms:
             if m.get("conditionId") and kind(m.get("question")) != "crypto_updown":
                 mk[m["conditionId"]] = m.get("question")
-        if len(ms) < 500:
+        if not ms:
             break
-        off += 500
+        off += len(ms)
         time.sleep(0.12)
     pick_m = sorted(mk, key=h)[:N_MK]
     log(f"{len(mk)} formation markets, {len(pick_m)} sampled")
