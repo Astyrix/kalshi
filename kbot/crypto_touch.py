@@ -56,6 +56,15 @@ once). Descriptive only: by side, coin, horizon (<= 1 d, 1-7 d, 7-31 d), model-p
 Brier score of the model vs the Kalshi mid on every snapshot with both; and a no-model
 baseline (NO at the first snapshot with YES ask <= 5c).
 
+Deviation (2026-12-07 23:10 UTC, after the listing, before any price, candle or
+outcome was looked at): the listing step's period end (latest close in the event,
+capped at the expected expiration) is outcome-selected for events still running (only
+their touched markets are settled, so the "latest close" is a touch time) and for
+events whose every strike touched early. Now: events whose expected expiration is
+after the listing (2026-12-07 23:02 UTC) are dropped, and T_end = the latest close in
+the event if it is within 2 days of the expected expiration, else the expected
+expiration. Only the structure (counts of markets per period-end date) was seen.
+
   python -m kbot.crypto_touch list          # series + settled markets -> data/crypto_touch/markets.jsonl.gz
   python -m kbot.crypto_touch spot          # Coinbase hourly candles per coin
   python -m kbot.crypto_touch fetch --part 0/2   # Kalshi hourly candles (and --part 1/2, own files)
@@ -180,9 +189,25 @@ def list_markets():
     log(f"{len(rows)} markets listed")
 
 
+LISTED_AT = ts("2026-12-07T23:02:00Z")
+
+
 def markets():
+    """Listed markets with the period end recomputed per event (see the deviation note)."""
     with gzip.open(DATA / "markets.jsonl.gz", "rt") as fh:
-        return [json.loads(l) for l in fh if l.strip()]
+        rows = [json.loads(l) for l in fh if l.strip()]
+    by_e = defaultdict(list)
+    for r in rows:
+        by_e[r["event"]].append(r)
+    out = []
+    for e, ms in by_e.items():
+        ex = min(x["exp_ts"] for x in ms)
+        if ex > LISTED_AT:                       # still running: only its touched markets are settled
+            continue
+        mx = max(x["close_ts"] for x in ms)
+        end = mx if mx >= ex - 2 * D else ex     # every strike touched early: the scheduled end
+        out += [dict(x, t_end=min(end, ex)) for x in ms]
+    return out
 
 
 def snapshots(m):
