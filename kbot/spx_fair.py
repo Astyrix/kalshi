@@ -44,6 +44,17 @@ strike type, by entry hour, by model-probability bucket; and the Brier score at 
 the model vs the Kalshi mid on the same markets.
 
   python -m kbot.spx_fair run          # writes reports/spx_fair.json
+
+Correction: the header says ~12:55 UTC; the declaration was committed at 12:39 UTC
+(f7770ae), before the run.
+
+Result (2026-12-07, first and only run): FAIL. Feed check passed (239 days, median
+|official - feed| 3.2 points). M = 5c: 860 trades on 224 days, -5.43c a contract, t -4.40,
+both halves negative (-23.5, -23.2); YES -6.1c (402), NO -4.8c (458). M = 3c -4.1c (t -3.7),
+M = 10c -4.7c (t -3.0). At 12:00 ET the Kalshi mid is better calibrated than the model
+(Brier 0.0347 vs 0.0375, 4,880 markets). Kalshi's S&P brackets carry information a
+spot-and-recent-volatility price does not (scheduled events, implied vol); where the
+two disagree by 5c or more, Kalshi is usually right.
 """
 from __future__ import annotations
 
