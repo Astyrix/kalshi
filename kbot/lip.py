@@ -72,6 +72,14 @@ F. (added 2026-12-06, before any F result) variant B's rules on YouTube-views
    books are deeper and the capital per market larger (the census models
    $1,020/day on $22k for the top 100 vs $214/day on $500 for the top 20).
    `--series-prefix KXYTVIEWS --max-markets 100 --state state/lip_youtube`.
+G. (added 2026-12-07, before any G result) variant F's rules on the Grammy
+   series only (KXGRAMMY, the one series that passed `lip_series touch`:
+   29 events, net +$2.6k, t 2.64, both halves up; 1 pass among 17 scored
+   series, so it may be chance), top 100 by census ours/day per dollar, both
+   sides. These markets settle after the ceremony (Feb 2027), so like C the
+   test reads rewards and inventory marked at the mid. Success: rewards +
+   marked inventory > 0 after 14 days with fills in at least 10 markets.
+   `--series-prefix KXGRAMMY --max-markets 100 --state state/lip_grammy`.
    Known limits: one read a minute stands in for one a second; a real 1,000-lot
    at the reference price would change other traders' behaviour; queue
    position is approximate.
