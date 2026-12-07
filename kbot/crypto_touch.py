@@ -325,6 +325,38 @@ class Path_:
 
 
 # ---------------------------------------------------------------- kalshi candles
+ARCHIVE_TS = ts("2026-10-06T00:00:00Z")          # Kalshi moved markets settled before this to historical/
+
+
+def get_once(cl, path, params):
+    """One endpoint: None on a 4xx other than 429 (wrong endpoint for this market), retries otherwise."""
+    import requests
+    from .all_mass import B
+    for a in range(8):
+        w = cl.gap - (time.monotonic() - cl.last)
+        if w > 0:
+            time.sleep(w)
+        cl.last = time.monotonic()
+        try:
+            r = cl.s.get(f"{B}/{path}", params=params, timeout=60)
+        except requests.RequestException:
+            time.sleep(min(60, 3 * 2 ** a))
+            continue
+        if r.status_code == 429:
+            time.sleep(3)
+            continue
+        if 400 <= r.status_code < 500:
+            return None
+        if r.status_code >= 500:
+            time.sleep(min(60, 3 * 2 ** a))
+            continue
+        try:
+            return r.json()
+        except ValueError:
+            return None
+    return None
+
+
 def candle_file(part):
     return DATA / f"candles_{part}.jsonl.gz"
 
@@ -348,9 +380,12 @@ def fetch(part, parts):
             sn = snapshots(m)
             a, b = sn[0] - 2 * H, sn[-1] + H
             rows = []
-            for path in (f"series/{m['series']}/markets/{m['ticker']}/candlesticks",
-                         f"historical/markets/{m['ticker']}/candlesticks"):
-                d = cl.get(path, {"start_ts": a, "end_ts": b, "period_interval": 60}) or {}
+            paths = [f"series/{m['series']}/markets/{m['ticker']}/candlesticks",
+                     f"historical/markets/{m['ticker']}/candlesticks"]
+            if m["close_ts"] < ARCHIVE_TS:
+                paths.reverse()
+            for path in paths:
+                d = get_once(cl, path, {"start_ts": a, "end_ts": b, "period_interval": 60}) or {}
                 cs = d.get("candlesticks") or []
                 for c in cs:
                     yb, ya = c.get("yes_bid") or {}, c.get("yes_ask") or {}
