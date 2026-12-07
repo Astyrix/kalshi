@@ -94,6 +94,13 @@ C. `paper --state state/lip_long --min-close-days 30 --census-file reports/lip_c
    best bid). Success needs rewards + marked inventory P&L > 0 after at least 14
    days with fills in at least 10 markets, and still > 0 without the best market.
 
+Deviation (2026-12-07 22:50 UTC): every census from 11:02 to 22:35 UTC on Dec 7
+failed (TypeError) because lip_series had overwritten the shared fee cache
+data/lip/series_fees.json with bare fee-type strings. B quoted its existing set and
+C, E, F and G read the 09:33 census until a manual census at ~22:50. Fixed in code
+only (lip_series now writes series_fee_types.json; Fees.get refetches any non-dict
+entry); no rule changed.
+
   python -m kbot.lip census
   python -m kbot.lip paper --minutes 115
   python -m kbot.lip paper --minutes 115 --state state/lip_long --min-close-days 30 --census-file reports/lip_census.json
@@ -168,7 +175,7 @@ class Fees:
         self.c = json.loads(self.p.read_text()) if self.p.exists() else {}
 
     def get(self, s):
-        if s not in self.c:
+        if not isinstance(self.c.get(s), dict):    # missing, or a bare fee-type string left by an old lip_series run
             d = (self.cl.get(f"series/{s}", {}) or {}).get("series") or {}
             self.c[s] = dict(fee_type=d.get("fee_type"), mult=d.get("fee_multiplier"), category=d.get("category"))
             DATA.mkdir(parents=True, exist_ok=True)

@@ -109,7 +109,12 @@ makers -2.1c a contract. KXYTVIEWSW +$11.1k (t 1.21), KXYTVIEWSHIGH +$9.4k
 (t 1.75). At the touch the YouTube edge rests on winning about half the
 reward; at 1c (lip_deep) it does not.
 
-  python -m kbot.lip_series meta          # market metadata (one stream)
+File note (2026-12-07): the fee types moved from data/lip/series_fees.json, which
+lip.py uses as its own dict cache and which this module's meta step had
+overwritten, to data/lip/series_fee_types.json (same 29 values, copied over).
+No result changes.
+
+  python -m kbot.lip_series meta         # market metadata (one stream)
   python -m kbot.lip_series fetch         # live trades      (stream 1)
   python -m kbot.lip_series backfill      # archived trades  (stream 2, can run beside fetch)
   python -m kbot.lip_series run
@@ -133,7 +138,7 @@ from .weather_data import f
 
 DATA = Path("data/lip")
 META = DATA / "series_meta.json"
-FEES = DATA / "series_fees.json"
+FEES = DATA / "series_fee_types.json"   # own file: lip.py keeps a dict cache in series_fees.json
 OUT = Path("reports/lip_series.json")
 SERIES = {  # series: census share (sum ours_per_day / sum reward_per_day, census 2026-12-07 09:33 UTC)
     "KXRT": 0.219, "KXGGNOM": 0.619, "KXHORMUZWEEKLY": 0.286, "KXCRITICSCHOICENOM": 0.703, "KXEOWEEK": 0.471,
