@@ -14,7 +14,7 @@ side wins, and on every tick outputs one of four states per direction:
 
 **It never places real orders.** Live mode is paper trading only.
 
-## Where things stand (Dec 6 2026)
+## Where things stand (Dec 7 2026)
 
 Every test below was declared in a committed file before its data was
 downloaded; the full rows are in the study tables further down. Paper only.
@@ -23,10 +23,10 @@ downloaded; the full rows are in the study tables further down. Paper only.
 
 | Strategy | Historical result | Forward test (started) |
 |---|---|---|
-| NO on Kalshi "Before <date>" deadline markets, YES 5-40c (`kalshi_nothing`) | 1,198 trades / 710 events, +5.6c a contract, t 4.55, both halves positive; about 18% a year on capital, median hold 92 days. YES 2-5c tail: +1.1c, t 4.85. Other wordings out of sample: +7.3c, t 1.94 (just misses). | `deadline_paper` books A (5-40c), B (2-5c), C (40-60c), D (non-deadline 2-5c rule from `snap_mass`), Dec 5-6; ~1,970 positions, none settled yet. Depth at the ask: median 5 contracts (A) and 107 (B), the deepest tenth 241-3,500+. |
-| Liquidity rewards, 1c bids on both sides of YouTube-views markets (`lip_deep`) | Fills cost 9.7% of the $274,630 paid over 204 events; at half the reward, +$111k, t 16.6, both halves positive | `lip paper` variant B (top 20, Dec 5): $321 modeled reward in 48.5 h, 12 fills ($342 of inventory), first settlement Dec 8. Variant F (top 100, Dec 6): $1,054 in 26 h, 7 fills. The reward share holds only where 1c is the Reference Price, as in these thin books; quoting at the touch is marginal here (t 1.92, `lip_series touch-yt`), and on Dec 7 most of the modeled reward came from markets quoted above 1c (B 89%, F 84%). |
-| Liquidity rewards in long-dated markets (`lip_markout`) | Rewards beat makers' 24 h markout, t 4.83; replication on Aug-Sep programs passes | Variant C (Dec 5): $447 modeled reward in 43 h; $7,632 of inventory marked -$284. Variant E (deadline markets, NO side only, Dec 6): $117, 8 fills, marked +$101. |
-| Weather tail-NO at 99c when the forecast agrees (`weather_xtest`) | Passes on 11 new cities, but only +0.11c in the truly out-of-sample months (about $0.20 a day) | `weather_paper` (Dec 4): 29 settled, 0 losses, +$2.70. Too small to matter. |
+| NO on Kalshi "Before <date>" deadline markets, YES 5-40c (`kalshi_nothing`) | 1,198 trades / 710 events, +5.6c a contract, t 4.55, both halves positive; about 18% a year on capital, median hold 92 days. YES 2-5c tail: +1.1c, t 4.85. Other wordings out of sample: +7.3c, t 1.94 (just misses). | `deadline_paper` books A (5-40c), B (2-5c), C (40-60c), D (non-deadline 2-5c rule from `snap_mass`), Dec 5-6; 2,100+ positions (A: 1,168 costing $10,006, marked -$864 at the NO bid), 3 settled. Most deadlines fall in 2027, and early settlements are mostly losses (a market closes early only when YES happens), so the forward read will look worse than it is for months. Depth at the ask: median 5 contracts (A) and 107 (B), the deepest tenth 241-3,500+. |
+| Liquidity rewards, 1c bids on both sides of YouTube-views markets (`lip_deep`) | Fills cost 9.7% of the $274,630 paid over 204 events; at half the reward, +$111k, t 16.6, both halves positive | `lip paper` variant B (top 20, Dec 5): $383 modeled reward in 57 h, 13 fills ($342 of inventory), first settlement Dec 8. Variant F (top 100, Dec 6): $1,413 in 35 h, 9 fills. The reward share holds only where 1c is the Reference Price, as in these thin books; quoting at the touch is marginal here (t 1.92, `lip_series touch-yt`), and on Dec 7 most of the modeled reward came from markets quoted above 1c (B 89%, F 84%). |
+| Liquidity rewards in long-dated markets (`lip_markout`) | Rewards beat makers' 24 h markout, t 4.83; replication on Aug-Sep programs passes | Variant C (Dec 5): $530 modeled reward in 52 h; $8,308 of inventory marked -$403. Variant E (deadline markets, NO side only, Dec 6): $148 in 38 h, 10 fills, $3,827 of inventory marked -$12. Variant G (Grammys only, Dec 7, from `lip_series touch`): $56 in 8 h, no fills. |
+| Weather tail-NO at 99c when the forecast agrees (`weather_xtest`) | Passes on 11 new cities, but only +0.11c in the truly out-of-sample months (about $0.20 a day) | `weather_paper` (Dec 4): 45 settled, 0 losses, +$4.14. Too small to matter. |
 
 **Passed, but this project cannot trade it:** quoting Kalshi combos (parlays). Over Nov 1 - Dec 5 2026, sellers of 52.9M settled combos kept 10.7% of the $4.19B buyers paid (by date t 4.55, 28 of 35 dates up), almost all of it in combos priced under 25c (`mve_study`). Combos are quoted by request through the API, which needs the account owner's API access and their decision; a new quoter would also have to beat the makers already there.
 
