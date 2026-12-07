@@ -46,6 +46,18 @@ every box of every pair, triples over the 40 best single features).
   counted: none of these series was in an earlier holdout.
 A rule that passes goes to a forward paper test before anything else.
 
+Known bias (found 2026-12-07, after the search; nothing re-run or re-tuned):
+rows are placed back from each market's actual close. Where the close time
+depends on the outcome (touch markets such as KXBTCMINMON close early only when
+the price touches; "before <date>" questions close early only on YES), or where
+an event resolves at an unscheduled moment (announcements), a live trader could
+not know that window, so the rows can miss trades that later lost. The crypto
+YES-above-65c box that just missed the holdout is this artifact: its 169 trades
+in monthly/yearly min/max markets won every time (+14.4c), while in fixed-close
+crypto markets the box made +4.0c on 97 trades with 6 losses. The 2 frozen
+tail-NO rules may be flattered the same way; their live paper test, which only
+sees the listed close time, is the real check.
+
   python -m kbot.all_mass list        # settled markets since the cutoff -> data/allk/markets.jsonl.gz
   python -m kbot.all_mass fetch       # hourly candles, 40 markets a call -> data/allk/candles.jsonl.gz
   python -m kbot.mass_search --source all --val-start 2026-11-08 --hold-start 2026-11-22 \\
