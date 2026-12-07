@@ -100,3 +100,20 @@
 {"day": "2026-12-04", "strategy": "gap_go", "params": {}, "trades": 0, "net": 0.0, "halts": [], "recovered": "recovered: the engine stopped at 11:01:50 before its 11:02:05 final step; final step re-run at 11:36 ET as of 11:02:05 on the same day's bars; entry/exit times match the live 11:01:05 record"}
 {"day": "2026-12-04", "strategy": "filtered", "params": {}, "trades": 1, "net": -247.03214692038122, "halts": [], "recovered": "recovered: the engine stopped at 11:01:50 before its 11:02:05 final step; final step re-run at 11:36 ET as of 11:02:05 on the same day's bars; entry/exit times match the live 11:01:05 record"}
 {"day": "2026-12-04", "strategy": "event_long", "params": {}, "trades": 0, "net": 0.0, "halts": [], "recovered": "recovered: the engine stopped at 11:01:50 before its 11:02:05 final step; final step re-run at 11:36 ET as of 11:02:05 on the same day's bars; entry/exit times match the live 11:01:05 record"}
+{"day": "2026-12-07", "strategy": "orb", "params": {}, "trades": 1, "net": -80.02706168896412, "halts": []}
+{"day": "2026-12-07", "strategy": "vwap_trend", "params": {}, "trades": 2, "net": -329.0629141532646, "halts": []}
+{"day": "2026-12-07", "strategy": "vwap_reversion", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "gap_fill", "params": {}, "trades": 1, "net": -84.38622321157033, "halts": []}
+{"day": "2026-12-07", "strategy": "momentum", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "sweep", "params": {}, "trades": 1, "net": -125.51381760491898, "halts": []}
+{"day": "2026-12-07", "strategy": "open_drive", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "first_candle", "params": {}, "trades": 1, "net": -247.8425611802838, "halts": []}
+{"day": "2026-12-07", "strategy": "noise_momentum", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "nr_orb", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "vol_breakout", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "oops", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "turtle_soup", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "calendar_long", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "gap_go", "params": {}, "trades": 0, "net": 0.0, "halts": []}
+{"day": "2026-12-07", "strategy": "filtered", "params": {}, "trades": 1, "net": -247.8425611802838, "halts": []}
+{"day": "2026-12-07", "strategy": "event_long", "params": {}, "trades": 0, "net": 0.0, "halts": []}
