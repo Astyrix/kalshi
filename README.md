@@ -38,7 +38,8 @@ NO; economic-release favorites; Polymarket deadline and far-tail NO;
 copying Polymarket's past winners; mention markets; Rotten Tomatoes score
 drift; gas-price trends; quoting at the touch in 28 other high-reward
 liquidity series (`lip_series touch`; Grammys alone passed, now variant G); S&P 500 brackets
-priced from the index level and recent volatility (`spx_fair`).
+priced from the index level and recent volatility (`spx_fair`); deadline NO restricted to
+7-30 days before the deadline (`deadline_short`: Polymarket +1.5c, t 1.02).
 
 Still open: whether the modeled reward share holds and what fills cost
 forward (variants B, C, E, F); whether deadline NO keeps its edge as

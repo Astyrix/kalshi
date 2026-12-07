@@ -27,6 +27,13 @@ universe (not independent: the lead came from it) and on deadline_oos's universe
 wordings, independent but small), with kalshi_nothing's prices (NO at 1 - YES bid plus fee).
 
   python -m kbot.deadline_short run      # writes reports/deadline_short.json
+
+Result (2026-12-07, first and only run): FAIL. Polymarket: 596 trades on 472 events,
++1.5c a contract, t 1.02, first half +$10.9, second half -$1.8 (with Kalshi's fee +0.6c,
+t 0.40). Reported: Kalshi kalshi_nothing universe +4.8c, t 2.73 over 202 events (not
+independent: the lead came from it); deadline_oos universe +2.6c, t 0.48 over 29 events.
+The short end is not confirmed: keep deadline NO as declared (all deadlines 7+ days out),
+and do not size toward the 7-30 day window.
 """
 from __future__ import annotations
 
