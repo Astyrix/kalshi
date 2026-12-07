@@ -94,11 +94,21 @@ Results (2026-12-07; reports/lip_series.json, reports/lip_series_touch.json):
   Deviation: none in the rules; "events" in the first run's printed brief
   were market counts (the JSON has the right fields).
 
+Third test, `touch-yt` (declared 2026-12-07 11:10 UTC, before it was computed):
+the `touch` rules on the YouTube-views markets of `lip_deep` (its universe, its
+downloaded trades and archive backfill), since variants B and F also quote at
+the touch. Share s = min(0.5, census share) with the same Dec 7 09:33 census:
+KXYTVIEWSW 0.816 -> 0.5, KXYTVIEWSHIGH 0.555 -> 0.5, series not in the census
+(KXYTVIEWSD, KXYTVIEWS) 0.5. Verdict rule as `touch`, pooled over YouTube
+events (and per series, reported). It changes nothing in B or F (declared
+forward tests); it says whether their quoting has history on its side.
+
   python -m kbot.lip_series meta          # market metadata (one stream)
   python -m kbot.lip_series fetch         # live trades      (stream 1)
   python -m kbot.lip_series backfill      # archived trades  (stream 2, can run beside fetch)
   python -m kbot.lip_series run
   python -m kbot.lip_series touch
+  python -m kbot.lip_series touch-yt
 """
 from __future__ import annotations
 
@@ -413,12 +423,42 @@ def touch():
                           passing=out["passing_series"]), indent=1))
 
 
+YT_SHARE = {"KXYTVIEWSW": 0.5, "KXYTVIEWSHIGH": 0.5, "KXYTVIEWSD": 0.5, "KXYTVIEWS": 0.5}
+
+
+def touch_yt():
+    from . import lip_deep as ld
+    by_m, _ = ld.universe()
+    mt = json.loads(ld.META.read_text())
+    bf = ld.read_backfill()
+    rows = []
+    for r in ld.read_deep():
+        t = r["market"]
+        m = mt[t]
+        ws = ld.windows(by_m[t], m["close_ts"])
+        if ws:
+            s = by_m[t][0]["series_ticker"]
+            rows.append(dict(market=t, series=s, s=YT_SHARE[s], event=m["event"], close=m["close_ts"], result=m["result"],
+                             ws=ws, tr=merge(r["trades"], bf.get(t, [])), reward=sum(w[2] for w in ws)))
+    by_s = defaultdict(list)
+    for x in rows:
+        by_s[x["series"]].append(x)
+    out = dict(declared="2026-12-07 11:10 UTC", markets=len(rows),
+               series={s: touch_block(v, median_close(v)) for s, v in by_s.items()},
+               pooled=touch_block(rows, median_close(rows)))
+    Path("reports/lip_series_touch_yt.json").write_text(json.dumps(out, indent=1))
+    keys = ("verdict", "events", "net_usd", "t_events", "fill_pnl_usd", "reward_credited_usd", "window_reward_usd",
+            "contracts_filled", "maker_pnl_per_contract_c", "half1", "half2")
+    print(json.dumps(dict(pooled={k: out["pooled"][k] for k in keys},
+                          series={s: [v.get(k) for k in keys] for s, v in out["series"].items()}), indent=1))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["meta", "fetch", "backfill", "run", "touch"])
+    ap.add_argument("cmd", choices=["meta", "fetch", "backfill", "run", "touch", "touch-yt"])
     ap.add_argument("--gap", type=float, default=0.3)
     a = ap.parse_args(argv)
-    {"meta": meta, "fetch": fetch, "backfill": backfill, "touch": lambda g: touch()}.get(a.cmd, lambda g: run())(a.gap)
+    {"meta": meta, "fetch": fetch, "backfill": backfill, "touch": lambda g: touch(), "touch-yt": lambda g: touch_yt()}.get(a.cmd, lambda g: run())(a.gap)
 
 
 if __name__ == "__main__":
