@@ -81,6 +81,19 @@ t >= 2 over events, both halves > 0). Consequence: variant G (forward paper on
 the passing series) only if the series passes THIS test. Also reported,
 descriptive: maker settlement P&L per contract on each series' windows.
 
+Results (2026-12-07; reports/lip_series.json, reports/lip_series_touch.json):
+* `run` (first test, void as explained above): pooled PASS, fills -$15.4k
+  against $1.45M of window reward (1.1%), net at s +$396k, t 14.2.
+* `touch` (second test): pooled FAIL. 464 events, 8.87M contracts filled,
+  fill P&L -$252k, reward credited $214k (the caps cut it from $1.45M), net
+  -$38.5k, t -2.13, halves -$42.3k / +$3.8k; makers' settlement P&L -0.88c a
+  contract. Only KXGRAMMY passes (29 events, +$2.6k, t 2.64, halves +$1.8k /
+  +$0.8k, makers +5.8c a contract), 1 of 17 series with 10+ events. Worst:
+  KXRT -$20.4k (t -1.95), KXCRITICSCHOICENOM -$13.1k, KXTRUMPACT -$12.9k.
+  Consequence applied: variant G (lip.py) quotes KXGRAMMY on paper.
+  Deviation: none in the rules; "events" in the first run's printed brief
+  were market counts (the JSON has the right fields).
+
   python -m kbot.lip_series meta          # market metadata (one stream)
   python -m kbot.lip_series fetch         # live trades      (stream 1)
   python -m kbot.lip_series backfill      # archived trades  (stream 2, can run beside fetch)
