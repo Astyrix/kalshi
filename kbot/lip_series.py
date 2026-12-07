@@ -54,10 +54,38 @@ Consequence (fixed now): if any series passes, a forward paper variant G quotes
 only the passing series (top 100 markets by modeled reward), alongside B-F.
 Series that fail are reported as places NOT to rest deep orders.
 
+Correction, then a second test (declared 2026-12-07 10:45 UTC, after the run
+above and before any number of the second test was computed). The header said
+10:40; the declaration commit 0c7b6ef was made at 10:08 UTC. The run gave
+pooled PASS and 16 series PASS, but the rule credits a 1c bid with the census
+share s, which the census computes for an order AT the Reference Price. Kalshi
+scores a bid DF^N x size with DF 0.5 per tick below that price, so a 1c bid in
+a market trading at 30c earns about nothing. The fill cost is small by
+construction (a 1c bid loses at most 1c a contract). So the first verdict does
+NOT support quoting these series; it only says 1c fills are cheap. The same
+simplification sits in `lip_deep` (0.5 share for 1c bids), where it mattered
+less because the YouTube books were mostly at 1c then.
+
+Second test, `touch` (rules fixed now): what the paper bot does, quoting at the
+touch. Same universe, windows, s and data as above (already downloaded for the
+first test; nothing of this question was computed). Per market and side, every
+maker contract traded on that side in the windows fills us, first come first
+served, until 2 x Target (queue-first: we are always at the front, the most
+fills, conservative): YES bid filled by NO takers at the trade's YES price yp,
+P&L (1 if yes) - yp; NO bid filled by YES takers at 1 - yp, P&L (1 if no) -
+(1 - yp). Once a side reaches 2 x Target it stops quoting, and stops earning:
+reward per side = s x 0.5 x the window reward x the part of the window before
+that side's cap was reached. Net per event = reward (both sides) + fill P&L.
+Verdict rule: as above (per series and pooled; at least 10 events, net > 0,
+t >= 2 over events, both halves > 0). Consequence: variant G (forward paper on
+the passing series) only if the series passes THIS test. Also reported,
+descriptive: maker settlement P&L per contract on each series' windows.
+
   python -m kbot.lip_series meta          # market metadata (one stream)
   python -m kbot.lip_series fetch         # live trades      (stream 1)
   python -m kbot.lip_series backfill      # archived trades  (stream 2, can run beside fetch)
   python -m kbot.lip_series run
+  python -m kbot.lip_series touch
 """
 from __future__ import annotations
 
@@ -282,12 +310,102 @@ def run():
     print(json.dumps(dict(pooled=(verdict, res["1c_queue"]), series=brief, passing=out["passing_series"]), indent=1))
 
 
+TOUCH_OUT = Path("reports/lip_series_touch.json")
+
+
+def sim_touch(tr, ws, result):
+    """Queue-first fills at the touch on both sides, capped at 2 x Target per side; reward stops at the cap."""
+    pnl, filled, rew, mk = 0.0, 0.0, 0.0, [0.0, 0.0]
+    cap = 2 * max(w[3] for w in ws)
+    for side in ("yes", "no"):
+        got, t_cap = 0.0, None
+        for tk_side, yp, q, t in tr:
+            if yp is None or not any(a <= t < b for a, b, _, _ in ws):
+                continue
+            if (side == "yes" and tk_side == "no") or (side == "no" and tk_side == "yes"):
+                px = yp if side == "yes" else 1 - yp
+                per = (1.0 if result == side else 0.0) - px
+                mk[0] += per * q
+                mk[1] += q
+                if got < cap:
+                    x = min(q, cap - got)
+                    got += x
+                    pnl += x * per
+                    if got >= cap - 1e-9:
+                        t_cap = t
+        for a, b, rw, _ in ws:
+            end = b if t_cap is None else min(b, max(a, t_cap))
+            rew += 0.5 * rw * (end - a) / (b - a)
+        filled += got
+    return pnl, filled, rew, mk
+
+
+def touch_block(rows, med):
+    ev = defaultdict(lambda: dict(rew=0.0, pnl=0.0, close=0.0, raw=0.0))
+    nf, q, mk = 0, 0.0, [0.0, 0.0]
+    for x in rows:
+        pnl, filled, rew, m = sim_touch(x["tr"], x["ws"], x["result"])
+        e = ev[x["event"]]
+        e["rew"] += x["s"] * rew
+        e["raw"] += x["reward"]
+        e["pnl"] += pnl
+        e["close"] = max(e["close"], x["close"])
+        nf += filled > 0
+        q += filled
+        mk[0] += m[0]
+        mk[1] += m[1]
+    net = {k: e["rew"] + e["pnl"] for k, e in ev.items()}
+    h1 = [v for k, v in net.items() if ev[k]["close"] < med]
+    h2 = [v for k, v in net.items() if ev[k]["close"] >= med]
+    t = tstat(list(net.values()))
+    out = dict(events=len(ev), markets_with_fills=nf, contracts_filled=round(q),
+               fill_pnl_usd=round(sum(e["pnl"] for e in ev.values()), 2),
+               reward_credited_usd=round(sum(e["rew"] for e in ev.values()), 2),
+               window_reward_usd=round(sum(e["raw"] for e in ev.values()), 2),
+               net_usd=round(sum(net.values()), 2), t_events=t and round(t, 2),
+               half1=dict(events=len(h1), net=round(sum(h1), 2)), half2=dict(events=len(h2), net=round(sum(h2), 2)),
+               maker_pnl_per_contract_c=round(100 * mk[0] / mk[1], 3) if mk[1] else None, maker_contracts=round(mk[1]),
+               worst_events=sorted(((k, round(e["pnl"], 2), round(e["rew"], 2)) for k, e in ev.items()),
+                                   key=lambda z: z[1])[:10])
+    if out["events"] < MIN_EVENTS:
+        out["verdict"] = "too few events"
+    elif out["net_usd"] > 0 and (t or 0) >= 2 and out["half1"]["net"] > 0 and out["half2"]["net"] > 0:
+        out["verdict"] = "PASS"
+    else:
+        out["verdict"] = "FAIL"
+    return out
+
+
+def touch():
+    ch = chosen()
+    live, bf = read_lines("series_trades_*.jsonl.gz"), read_lines("series_backfill_*.jsonl.gz")
+    rows = []
+    for t, (s, m, ws) in ch.items():
+        if t in live:
+            rows.append(dict(market=t, series=s, s=min(0.5, SERIES[s]), event=m["event"], close=m["close_ts"],
+                             result=m["result"], ws=ws, tr=merge(live[t], bf.get(t, [])),
+                             reward=sum(w[2] for w in ws)))
+    by_s = defaultdict(list)
+    for x in rows:
+        by_s[x["series"]].append(x)
+    out = dict(declared="2026-12-07 10:45 UTC", markets=len(rows), series={})
+    for s in SERIES:
+        out["series"][s] = touch_block(by_s[s], median_close(by_s[s])) if s in by_s else dict(verdict="no markets")
+    out["pooled"] = touch_block(rows, median_close(rows))
+    out["passing_series"] = [s for s, v in out["series"].items() if v["verdict"] == "PASS"]
+    TOUCH_OUT.write_text(json.dumps(out, indent=1))
+    keys = ("verdict", "events", "net_usd", "t_events", "fill_pnl_usd", "reward_credited_usd", "maker_pnl_per_contract_c")
+    print(json.dumps(dict(pooled={k: out["pooled"][k] for k in keys + ("half1", "half2")},
+                          series={s: [v.get(k) for k in keys] for s, v in out["series"].items()},
+                          passing=out["passing_series"]), indent=1))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["meta", "fetch", "backfill", "run"])
+    ap.add_argument("cmd", choices=["meta", "fetch", "backfill", "run", "touch"])
     ap.add_argument("--gap", type=float, default=0.3)
     a = ap.parse_args(argv)
-    {"meta": meta, "fetch": fetch, "backfill": backfill}.get(a.cmd, lambda g: run())(a.gap)
+    {"meta": meta, "fetch": fetch, "backfill": backfill, "touch": lambda g: touch()}.get(a.cmd, lambda g: run())(a.gap)
 
 
 if __name__ == "__main__":
