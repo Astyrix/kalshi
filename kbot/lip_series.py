@@ -102,6 +102,12 @@ KXYTVIEWSW 0.816 -> 0.5, KXYTVIEWSHIGH 0.555 -> 0.5, series not in the census
 (KXYTVIEWSD, KXYTVIEWS) 0.5. Verdict rule as `touch`, pooled over YouTube
 events (and per series, reported). It changes nothing in B or F (declared
 forward tests); it says whether their quoting has history on its side.
+Result (reports/lip_series_touch_yt.json): FAIL, narrowly. 204 events, 4.18M
+contracts filled, fill P&L -$102.6k, reward credited $123.1k (of $274.6k in
+the windows), net +$20.5k, t 1.92 (rule needs 2), halves +$6.0k / +$14.5k;
+makers -2.1c a contract. KXYTVIEWSW +$11.1k (t 1.21), KXYTVIEWSHIGH +$9.4k
+(t 1.75). At the touch the YouTube edge rests on winning about half the
+reward; at 1c (lip_deep) it does not.
 
   python -m kbot.lip_series meta          # market metadata (one stream)
   python -m kbot.lip_series fetch         # live trades      (stream 1)
