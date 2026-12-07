@@ -1,0 +1,294 @@
+"""Deep resting orders beyond YouTube: do fills eat the liquidity reward in the other big-reward series?
+
+Declared 2026-12-07 10:40 UTC, before any trade or result of these markets was
+downloaded or looked at for this question.
+
+Why: `lip_deep` passed for YouTube-views markets (fills cost 9.7% of the reward)
+and variants B and F quote them on paper. Most of the reward on offer now is in
+other series: in the Dec 7 09:33 UTC census the top non-YouTube series carry
+about $15k a day of modeled reward for us. Whether 1c bids there survive their
+fills is untested. Several of these settle on a news event (an award
+announcement, a weekly ship count, a CPI print), so the sweep at the end could
+cost much more than in YouTube markets.
+
+Universe (fixed now): the 30 series with the most modeled reward for us
+(`ours_per_day`) in that census, YouTube-views series excluded (already
+tested), minus KXCPIYOY (its fee type charges makers, and the paper bot skips
+such series). The 29 series and their census reward shares are frozen in
+SERIES below. Markets: every market of these series with at least one finished
+(paid_out) liquidity program in data/lip/past_programs.json.gz that settled yes
+or no, excluding markets whose trades kbot.lip_hist fetched (they fed the
+markout test). No cap. Any series whose fee type turns out to charge makers is
+dropped and reported. Known prior contact: `kalshi_rt` used Rotten Tomatoes
+(KXRT) prices for a taker test of score drift; it never looked at fills of
+resting orders or at rewards.
+
+Method (identical to `lip_deep`, imported from it): quoting windows (a program
+period counts if at its start the market closes more than 6 h later and it
+lasts at least 2 h; we quote from its start to its end or the close); a YES bid
+at P and a NO bid at P of Target Size each, a side stops at 2 x Target filled;
+fill models "queue-first" (every taker contract at or through our price fills
+us) and "through-only"; fill P&L 1 - P if the market settled on our side, else
+-P; reward = period_reward x our quoting share of the period. Trades from
+`markets/trades`, plus `historical/trades` for anything before Kalshi's archive
+cutoff, merged as in `lip_deep`. Market metadata from `markets`, and from
+`historical/markets` for tickers `markets` does not return.
+
+Reward share: s = min(0.5, the series' census share), where census share =
+sum(ours_per_day) / sum(reward_per_day) over its census markets (frozen below).
+This is the modeled share at today's books, capped at the 0.5 `lip_deep` assumed.
+
+Pre-declared outputs (reports/lip_series.json), per series and pooled, for P =
+1c, 2c, 3c x both fill models: markets, events, markets with fills, contracts
+filled, fill P&L, reward, break-even share (= -fill P&L / reward), net at s,
+t over events, halves, the 10 largest event losses.
+
+Verdict rule (fixed now), on P = 1c, queue-first, net per event = s x reward +
+fill P&L:
+* per series: PASS if the series has at least 10 events, the net sums > 0,
+  t >= 2 over events, and both halves (events split at the series' median
+  event close) are > 0; otherwise FAIL, or "too few events" under 10;
+* pooled: the same rule over the events of all 29 series together (each event
+  at its own series' s), halves split at the pooled median close.
+Consequence (fixed now): if any series passes, a forward paper variant G quotes
+only the passing series (top 100 markets by modeled reward), alongside B-F.
+Series that fail are reported as places NOT to rest deep orders.
+
+  python -m kbot.lip_series meta          # market metadata (one stream)
+  python -m kbot.lip_series fetch         # live trades      (stream 1)
+  python -m kbot.lip_series backfill      # archived trades  (stream 2, can run beside fetch)
+  python -m kbot.lip_series run
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import time
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .all_mass import Slow
+from .lip_deep import simulate, tstat, windows
+from .lip_hist import cutoff, merge, programs, read_trades as hist_trades, trades, trades_archived, ts
+from .weather_data import f
+
+DATA = Path("data/lip")
+META = DATA / "series_meta.json"
+FEES = DATA / "series_fees.json"
+OUT = Path("reports/lip_series.json")
+SERIES = {  # series: census share (sum ours_per_day / sum reward_per_day, census 2026-12-07 09:33 UTC)
+    "KXRT": 0.219, "KXGGNOM": 0.619, "KXHORMUZWEEKLY": 0.286, "KXCRITICSCHOICENOM": 0.703, "KXEOWEEK": 0.471,
+    "KXBABELMANDEBWEEKLY": 0.228, "KXSUEZWEEKLY": 0.223, "KXTRUMPPHOTO": 0.434, "KXCPICOREYOY": 0.494,
+    "KXRIDEARRAY": 0.665, "KXDELIVARRAY": 0.603, "KXHORMUZMAX": 0.243, "KXAIAPPARRAY": 0.570,
+    "KXOPENSOURCESHARE": 0.445, "KXTRUTHSOCIAL": 0.460, "KXHORMUZPEAK": 0.172, "KXHEISMANFINALIST": 0.548,
+    "KXGRAMMY": 0.112, "KXPANAMAWEEKLY": 0.128, "KXSTREAMARRAY": 0.717, "KXGPTAPP": 0.638, "KXDASHAPP": 0.675,
+    "KXDISNEYAPP": 0.685, "KXTRUMPACT": 0.327, "KXTOURCANCEL": 0.531, "KXUST10AD": 0.438, "KXACTBLUETOP": 0.437,
+    "KXNFLNEXTCOACHOUT": 0.477, "KXTRUMPADMINLEAVE": 0.372,
+}
+PRICES = (0.01, 0.02, 0.03)
+MIN_EVENTS = 10
+D = 86400
+
+
+def log(s):
+    print(f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} {s}", flush=True)
+
+
+def universe():
+    seen = {r["market"] for r in hist_trades()}
+    by_m = defaultdict(list)
+    for p in programs():
+        if p["series_ticker"] in SERIES and p.get("_status") == "paid_out" and p["market_ticker"] not in seen:
+            by_m[p["market_ticker"]].append(p)
+    return by_m, len(seen)
+
+
+def _meta_rows(d):
+    out = {}
+    for m in (d or {}).get("markets") or []:
+        out[m["ticker"]] = dict(result=m.get("result"), status=m.get("status"), close_ts=ts(m["close_time"]),
+                                event=m["event_ticker"])
+    return out
+
+
+def meta(gap):
+    cl = Slow(gap)
+    by_m, n_seen = universe()
+    log(f"{len(by_m)} markets with paid-out programs in {len(SERIES)} series, excluding {n_seen} lip_hist markets")
+    have = json.loads(META.read_text()) if META.exists() else {}
+    todo = [t for t in by_m if t not in have]
+    for path in ("markets", "historical/markets"):
+        for i in range(0, len(todo), 100):
+            have.update(_meta_rows(cl.get(path, {"tickers": ",".join(todo[i:i + 100]), "limit": 100})))
+        META.write_text(json.dumps(have))
+        todo = [t for t in by_m if t not in have]
+        log(f"after {path}: meta {len(have)}, missing {len(todo)}")
+    fees = {}
+    for s in SERIES:
+        d = (cl.get(f"series/{s}", {}) or {}).get("series") or {}
+        fees[s] = d.get("fee_type")
+    FEES.write_text(json.dumps(fees))
+    log(f"fee types {fees}")
+
+
+def chosen():
+    by_m, _ = universe()
+    mt = json.loads(META.read_text())
+    fees = json.loads(FEES.read_text())
+    ok = {s for s in SERIES if "maker" not in str(fees.get(s))}
+    out = {}
+    for t, ps in by_m.items():
+        m = mt.get(t)
+        if m and m["result"] in ("yes", "no") and ps[0]["series_ticker"] in ok:
+            ws = windows(ps, m["close_ts"])
+            if ws:
+                out[t] = (ps[0]["series_ticker"], m, ws)
+    return out
+
+
+def read_lines(pattern):
+    out = defaultdict(list)
+    for fp in sorted(DATA.glob(pattern)):
+        try:
+            with gzip.open(fp, "rt") as fh:
+                for line in fh:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        break
+                    out[r["market"]] += r["trades"]  # creates the key even when empty, marking the market done
+        except (EOFError, OSError):
+            continue
+    return out
+
+
+def _row(x):
+    return [x.get("taker_side"), f(x.get("yes_price_dollars")), f(x.get("count_fp")) or 0.0, ts(x["created_time"])]
+
+
+def _pull(gap, pattern, name, getter, span):
+    cl = Slow(gap)
+    ch = chosen()
+    done = set(read_lines(pattern))
+    todo = []
+    for t, (s, m, ws) in ch.items():
+        if t in done:
+            continue
+        ab = span(cl, ws)
+        if ab:
+            todo.append((t, *ab))
+    log(f"{name}: {len(ch)} markets in the universe, {len(todo)} to fetch")
+    with gzip.open(DATA / pattern.replace("*", str(int(time.time()))), "wt") as fh:
+        for i, (t, a, b) in enumerate(todo):
+            fh.write(json.dumps(dict(market=t, trades=[_row(x) for x in getter(cl, t, a, b)])) + "\n")
+            if (i + 1) % 100 == 0:
+                fh.flush()
+                log(f"{name} {i + 1}/{len(todo)}")
+    log(f"{name} done")
+
+
+def fetch(gap):
+    _pull(gap, "series_trades_*.jsonl.gz", "trades", trades,
+          lambda cl, ws: (min(w[0] for w in ws), max(w[1] for w in ws)))
+
+
+def backfill(gap):
+    cut = {}
+
+    def span(cl, ws):
+        if "c" not in cut:
+            cut["c"] = cutoff(cl)
+        a = min(w[0] for w in ws)
+        return (a, min(cut["c"] + D, max(w[1] for w in ws))) if a < cut["c"] else None
+
+    _pull(gap, "series_backfill_*.jsonl.gz", "backfill", trades_archived, span)
+
+
+def block(rows, med):
+    """Stats over events for one set of market rows; rows carry their own share s."""
+    res = {}
+    for P in PRICES:
+        for model in ("queue", "through"):
+            ev = defaultdict(lambda: dict(rew=0.0, pnl=0.0, s=0.0, close=0.0))
+            nf, q = 0, 0.0
+            for x in rows:
+                pnl, filled = simulate(x["tr"], x["ws"], x["result"], P, model)
+                e = ev[x["event"]]
+                e["rew"] += x["reward"]
+                e["pnl"] += pnl
+                e["s"] = x["s"]
+                e["close"] = max(e["close"], x["close"])
+                nf += filled > 0
+                q += filled
+            rew = sum(e["rew"] for e in ev.values())
+            pnl = sum(e["pnl"] for e in ev.values())
+            net = {k: e["s"] * e["rew"] + e["pnl"] for k, e in ev.items()}
+            h1 = [v for k, v in net.items() if ev[k]["close"] < med]
+            h2 = [v for k, v in net.items() if ev[k]["close"] >= med]
+            t = tstat(list(net.values()))
+            worst = sorted(((k, round(e["pnl"], 2), round(e["rew"], 2)) for k, e in ev.items()), key=lambda z: z[1])[:10]
+            res[f"{int(round(P * 100))}c_{model}"] = dict(
+                events=len(ev), markets_with_fills=nf, contracts_filled=round(q), fill_pnl_usd=round(pnl, 2),
+                reward_usd=round(rew, 2), breakeven_share=round(-pnl / rew, 4) if rew else None,
+                net_at_s_usd=round(sum(net.values()), 2), t_events=t and round(t, 2),
+                half1=dict(events=len(h1), net=round(sum(h1), 2)), half2=dict(events=len(h2), net=round(sum(h2), 2)),
+                worst_events=worst)
+    v = res["1c_queue"]
+    if v["events"] < MIN_EVENTS:
+        verdict = "too few events"
+    elif v["net_at_s_usd"] > 0 and (v["t_events"] or 0) >= 2 and v["half1"]["net"] > 0 and v["half2"]["net"] > 0:
+        verdict = "PASS"
+    else:
+        verdict = "FAIL"
+    return res, verdict
+
+
+def median_close(rows):
+    closes = sorted({x["event"]: x["close"] for x in rows}.values())
+    return closes[len(closes) // 2] if closes else 0
+
+
+def run():
+    ch = chosen()
+    live, bf = read_lines("series_trades_*.jsonl.gz"), read_lines("series_backfill_*.jsonl.gz")
+    rows = []
+    for t, (s, m, ws) in ch.items():
+        if t not in live:
+            continue
+        rows.append(dict(market=t, series=s, s=min(0.5, SERIES[s]), event=m["event"], close=m["close_ts"],
+                         result=m["result"], ws=ws, tr=merge(live[t], bf.get(t, [])), reward=sum(w[2] for w in ws)))
+    fees = json.loads(FEES.read_text())
+    out = dict(declared="2026-12-07", fee_types=fees, universe_markets=len(ch), markets=len(rows),
+               missing_trades=len(ch) - len(rows), archived_trades_merged=sum(len(v) for v in bf.values()),
+               reward_usd=round(sum(x["reward"] for x in rows), 2), series={})
+    by_s = defaultdict(list)
+    for x in rows:
+        by_s[x["series"]].append(x)
+    for s in SERIES:
+        if s not in by_s:
+            out["series"][s] = dict(verdict="no markets", share=min(0.5, SERIES[s]))
+            continue
+        res, verdict = block(by_s[s], median_close(by_s[s]))
+        out["series"][s] = dict(verdict=verdict, share=min(0.5, SERIES[s]), markets=len(by_s[s]), variants=res)
+    res, verdict = block(rows, median_close(rows))
+    out["pooled"] = dict(verdict=verdict, variants=res)
+    out["passing_series"] = [s for s, v in out["series"].items() if v["verdict"] == "PASS"]
+    OUT.write_text(json.dumps(out, indent=1))
+    brief = {s: (v["verdict"], v.get("markets"), v.get("variants", {}).get("1c_queue", {}).get("breakeven_share"),
+                 v.get("variants", {}).get("1c_queue", {}).get("net_at_s_usd"),
+                 v.get("variants", {}).get("1c_queue", {}).get("t_events")) for s, v in out["series"].items()}
+    print(json.dumps(dict(pooled=(verdict, res["1c_queue"]), series=brief, passing=out["passing_series"]), indent=1))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["meta", "fetch", "backfill", "run"])
+    ap.add_argument("--gap", type=float, default=0.3)
+    a = ap.parse_args(argv)
+    {"meta": meta, "fetch": fetch, "backfill": backfill}.get(a.cmd, lambda g: run())(a.gap)
+
+
+if __name__ == "__main__":
+    main()
