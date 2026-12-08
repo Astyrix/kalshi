@@ -65,6 +65,22 @@ after the listing (2026-12-07 23:02 UTC) are dropped, and T_end = the latest clo
 the event if it is within 2 days of the expected expiration, else the expected
 expiration. Only the structure (counts of markets per period-end date) was seen.
 
+Correction: the header says ~23:30 UTC; the declaration was committed at 22:56 UTC
+(a53b3a9), before any download. The fetch was fixed to skip the wrong candle endpoint
+(776cd9b, code only).
+
+Result (2026-12-08 00:35 UTC, first and only run): FAIL. 2,116 markets listed, 1,973 used
+(15 coins, none dropped), 28,156 snapshots with a model price. M = 5c: 1,030 trades in 31
+period-end clusters, +5.5c a contract, but t 1.05 over clusters (needs 2); halves +6.8 /
++50.2. ZEC alone is +45.9 of the +57.0 total; without it about +1.6c. M = 3c +3.6c (t 0.79),
+M = 10c +10.6c (t 1.83, 27 clusters). By coin: DOGE +16.2c (t 2.64), ZEC +14.5c, BTC -1.7c,
+ETH -8.7c, HYPE -7.7c. Pooled Brier favours the model (0.0922 vs Kalshi mid 0.0986), but
+per cluster the model is worse on average (gain -0.034, t -1.22; better in 18 of 33):
+Kalshi is better calibrated on BTC, ETH, SOL, XRP and HYPE, the model only on ZEC, BNB,
+DOGE. No-model baseline, NO at the first snapshot with YES ask <= 5c: -2.4c (739 trades).
+The path model does not beat Kalshi's touch prices in a way that holds across periods;
+no forward test.
+
   python -m kbot.crypto_touch list          # series + settled markets -> data/crypto_touch/markets.jsonl.gz
   python -m kbot.crypto_touch spot          # Coinbase hourly candles per coin
   python -m kbot.crypto_touch fetch --part 0/2   # Kalshi hourly candles (and --part 1/2, own files)
