@@ -58,6 +58,21 @@ Code fix (2026-12-08 05:20 UTC, before any price, forecast or observation): the 
 passed the keyset cursor as "cursor" and re-read the first page; it is "after_cursor"
 (pages hold 100 events).
 
+Listing (05:20 UTC): 212 pages, 14,640 high-temperature events, 3,002 in US stations
+(29,999 markets); 2,005 events / 19,994 markets selected, Feb 2025 - Dec 6 2026, 13 stations;
+15,268 of the selected markets have fees enabled.
+
+Result (2026-12-08 06:15 UTC, first and only run): FAIL. 19,818 markets with prices, 38,437
+snapshots with a model. Validity check passes: y(D) lies in the resolved bracket in 99.4% of
+1,985 events. M = 5c: 7,085 trades in 503 day clusters, -1.0c a contract, t -2.15; halves
++86.0 / -154.7. M = 3c -1.0c (t -2.49), M = 10c -0.05c; price + 2c -1.9c. The edge was real
+early and is gone: by quarter +8.6c (2025Q1), +7.4c, +10.8c, +4.1c (2025Q4), +1.3c (2026Q1),
+then -3.6c, -3.4c, -3.2c (2026Q2-Q4). Polymarket's price beats the model (Brier 0.0603 vs
+0.0684; per day the model is better on 152 of 504, gain t -5.63). Not part of the verdict:
+no-fee markets +4.1c (t 5.06), fee-enabled -3.4c, but fees arrived later, so this mostly
+repeats the time split; every market listed now has fees. Baselines: NO on every bracket at
+S1 -0.6c, NO on brackets priced <= 10c -0.4c. No forward test.
+
   python -m kbot.poly_temp list              # events + brackets -> data/poly_temp/markets.jsonl.gz
   python -m kbot.poly_temp wx                # IEM NBS + ASOS per station
   python -m kbot.poly_temp fetch --part 0/2  # CLOB price history (and --part 1/2, own files)
