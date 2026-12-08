@@ -26,6 +26,19 @@ least 30 day clusters, mean > 0, t >= 2 over day sums, both halves (date order) 
 Context only: trades after the first 90 days; all trades; M = 3c / 10c; Brier vs price.
 Validity: y(D) in the resolved bracket in at least 80% of events, else INVALID.
 
+Result (2026-12-08 06:35 UTC, first and only run): FAIL by the declared rule, and the profit
+it does show is not real. 659 events (7,249 brackets), 12 stations; validity 97.6% of 656
+events. First 90 days: 2,898 trades in 134 days, +15.2c a contract, t 5.84, but halves -9.0 /
++448.1 (needs both > 0). Later: +8.8c. All of the profit is in the ten cities launched Aug 21
+(each +16 to +22c, NO side 89% wins); NYC -2.2c and Miami +0.7c.
+Check made after the run (not a rule change): at S1 the history prices of an event's 11
+mutually exclusive brackets add up to a median of 2.6-3.4 in those ten cities, against 1.02
+(NYC) and 1.05 (Miami). Those are not prices anyone could trade at (they come from empty or
+one-sided books), so a NO "bought" at them is fiction. The same check on kbot.poly_temp: the
+median sum was 1.11-1.26 in 2025 (9-22% of events above 1.5) and 1.02-1.03 from 2026, so its
+2025 profit is also unreliable. Where prices were coherent the model did not beat them. No
+forward test; prices-history alone cannot test thin Polymarket markets.
+
   python -m kbot.poly_low list
   python -m kbot.poly_low fetch --part 0/2   # and --part 1/2
   python -m kbot.poly_low run                # writes reports/poly_low.json

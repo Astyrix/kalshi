@@ -72,6 +72,10 @@ then -3.6c, -3.4c, -3.2c (2026Q2-Q4). Polymarket's price beats the model (Brier 
 no-fee markets +4.1c (t 5.06), fee-enabled -3.4c, but fees arrived later, so this mostly
 repeats the time split; every market listed now has fees. Baselines: NO on every bracket at
 S1 -0.6c, NO on brackets priced <= 10c -0.4c. No forward test.
+Check added after kbot.poly_low (2026-12-08 06:40 UTC): at S1 the history prices of an event's
+brackets (mutually exclusive, so they should add to about 1) had a median sum of 1.14, 1.26,
+1.21, 1.11 in 2025Q1-Q4 (9-22% of events above 1.5) and 1.02-1.03 from 2026Q1. The 2025 profit
+was earned at prices that were not tradeable, so it is not evidence of an early edge.
 
   python -m kbot.poly_temp list              # events + brackets -> data/poly_temp/markets.jsonl.gz
   python -m kbot.poly_temp wx                # IEM NBS + ASOS per station
