@@ -40,6 +40,26 @@ Brier of model vs Kalshi mid per phase.
 Validity: share of markets whose result matches the CLI y through the strike mapping; under
 97% -> INVALID.
 
+Download note: fetch part 0 was stopped by the 2-hour background limit at 09:01 UTC with a
+truncated gzip tail. Its 12,447 readable markets were rewritten to a clean file and the
+fetch resumed for the 842 left (09:04-09:11 UTC). Checked before the run: 26,578 unique
+tickers in the candle files, no duplicates. No price was looked at before the run.
+
+RESULT (first and only run, 2026-12-08 09:14 UTC): FAIL. Valid (CLI agreement 99.97% of
+26,562 markets); 28 series, 24 stations, 48,134 snapshots with a model.
+* Test, first90 at M = 5c: 6,172 trades, 261 day clusters, -5.90c a contract, t = -10.47,
+  halves -118 / -246 (sum of per-contract nets). Win rate 34%.
+* Later (days 90-179): 5,544 trades, -6.45c, t = -11.78.
+* M = 3c / 10c in first90: -5.79c / -5.43c. Every kind, wave, side and slot loses in both
+  phases (lows -5.6c, highs -7.5c; Dec 2025 wave -3.4c, Apr 2026 -5.7c, Aug 2026 -8.6c;
+  YES -4.7c, NO -7.1c). By series, 24 of 28 lose in first90; four are >= 0 (LAX +0.1c,
+  PHX +4.4c, DEN +6.4c, AUS +7.5c), as expected by chance across 28.
+* Brier, Kalshi mid vs model: first90 0.122 vs 0.132 (the mid's lead, t = 1.34 over day
+  clusters); later 0.109 vs 0.129 (t = 18.2). The market is a bit less sharp in a
+  series' first 90 days, but still better than the NWS NBS forecast with a past-error
+  correction. Newly listed Kalshi temperature series are not mispriced against this
+  forecast; KXRAIN's early edge (kbot.rain_day) did not carry over to temperature.
+
   python -m kbot.kalshi_newwx list
   python -m kbot.kalshi_newwx wx
   python -m kbot.kalshi_newwx fetch --part 0/2   # and --part 1/2
