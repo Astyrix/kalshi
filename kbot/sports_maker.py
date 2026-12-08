@@ -32,6 +32,21 @@ trade (in case one applies); by league; by YES price band of the trade (0-20, 20
 last 24 h before close - 4 h vs earlier; in-game (truncated, context only); games whose
 pre-game fetch hit the 50-page cap.
 
+RESULT (2026-12-08; declared 20:26 UTC, 5370c4d; listed 20:26, trades fetched 20:26-21:29
+UTC in two parts, all 1,348 games, 7 hit the 50-page pre-game cap; run once 21:29-21:32
+UTC): FAIL. Games kept: NFL 123, NBA 300, NHL 300, NCAAF 300, NCAAMB 300, MLB 25.
+* Pre-game makers: 359.6M contracts, +$16.66M, +4.63c a contract, but per game t 1.24
+  (halves +$4.81M / +$11.85M). Less a 1.75% maker fee: +4.25c, t 1.14.
+* The sum rides on a few huge games: NFL 184M contracts (+4.2c, t 0.67, first half
+  -$59k), MLB 25 games (the postseason) 49.6M contracts (+11.5c, t 0.94). By league t is
+  0.30-0.94; NBA +1.4c, NCAAMB +1.2c.
+* By price band no cell reaches t 1.4 (makers selling YES at 40-60c +8.6c, t 1.33; at
+  20-40c -4.3c). By trade size: 1000+ contracts +5.8c (t 1.32), under 100 +3.2c (t 0.91).
+* Last 24 h before close - 4 h: +4.7c (t 1.19); earlier +4.2c (t 0.78). In-game
+  (truncated to the newest 20,000 trades): +0.25c on 1.88B contracts, t 0.63.
+Makers may well keep a margin, but game outcomes swamp it in two months of games; this
+cannot be told from zero, and quoting at the touch would sit behind them in the queue.
+
   python -m kbot.sports_maker list
   python -m kbot.sports_maker fetch --part 0/2      # and 1/2
   python -m kbot.sports_maker run                   # reports/sports_maker.json
