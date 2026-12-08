@@ -39,6 +39,25 @@ the carried candidates (one-sided normal p of t, family 0.05).
 Reported, not tested: buyer ROI (P&L / premium) per cell, and the 15 discovery cells
 worst for buyers (most negative t), which are where sellers do best.
 
+RESULT (first run, 2026-12-08 18:20-18:28 UTC; declared 18:20 UTC, bf9be28): 3 cells PASS
+the declared holdout, all combos priced 75-100c at their last price: NCAAWB (women's
+college basketball) combos, discovery ROI +3.0% (t 4.44, 4,190 combos), holdout +2.1%
+(t 3.57, 4,156 combos, +$53k on $2.56M); the same cell restricted to moneyline legs
+(identical: every NCAAWB combo leg was a game winner); NBA+NHL 3-leg spread/total/winner
+combos, discovery +4.1% (t 3.50), holdout +3.3% (t 3.19, 729 combos). 52,864,927 combos,
+14,862 cells, 29 candidates, 20 carried. Every one of the 20 carried candidates is a
+75-100c cell; the rest of the 75-100c cells failed the holdout (e.g. all 2-leg props,
+NFL moneyline 2-leg, NCAAMB+NFL).
+* Not evidence yet, for a reason seen after the run: the cell is chosen by the LAST
+  price, which is set late in a combo's life. A combo that is winning trades up near
+  $1 before it settles, so "last price 75-100c" leans toward combos that won, and every
+  contract is valued at that late price. That lookahead flatters buyers in exactly these
+  cells. The declared second stage (exact trades, cells set at trade time) decides it:
+  kbot/mve_exact.py.
+* Reporting fix after the run: the list meant to show the cells worst for buyers was
+  sorted the wrong way (it repeated the best); fixed and re-run for that list only (the
+  tests are deterministic and unchanged).
+
   python -m kbot.mve_mass run        # writes reports/mve_mass.json
 """
 from __future__ import annotations
@@ -183,7 +202,7 @@ def run():
         if not holm_ok:
             alive = False
         t["pass"] = bool(holm_ok and h.get("dates", 0) >= 8 and h.get("mean", 0) > 0 and (h.get("t") or 0) >= 2)
-    seller.sort(key=lambda x: x[0])
+    seller.sort(key=lambda x: -x[0])   # -t descending: most negative buyer t first (fixed after the first run)
     rep = dict(declared="kbot/mve_mass.py docstring", combos=n, cells=len(acc), candidates=len(cand),
                carried=len(carried), passed=[t["cell"] for t in tests if t["pass"]], tests=tests,
                worst_for_buyers_discovery=[dict(cell=k, discovery=s) for _, k, s in seller[:15]])
