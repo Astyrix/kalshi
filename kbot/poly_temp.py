@@ -1,6 +1,6 @@
 """Polymarket daily-high temperature brackets in US cities against the NWS forecast.
 
-Declared 2026-12-08 (~05:50 UTC), before any Polymarket price of this test, any forecast or
+Declared 2026-12-08 (committed 05:13 UTC, 6eedad9), before any Polymarket price of this test, any forecast or
 any station observation was downloaded. Seen before declaring: event titles and counts in
 Polymarket's weather listing (and kbot.poly_nothing's older listing: 6,733 US-city high-
 temperature markets in 848 events, Jan 2025 - Jun 2026, 773 with fees enabled), the rules
@@ -62,7 +62,7 @@ Listing (05:20 UTC): 212 pages, 14,640 high-temperature events, 3,002 in US stat
 (29,999 markets); 2,005 events / 19,994 markets selected, Feb 2025 - Dec 6 2026, 13 stations;
 15,268 of the selected markets have fees enabled.
 
-Result (2026-12-08 06:15 UTC, first and only run): FAIL. 19,818 markets with prices, 38,437
+Result (2026-12-08 ~06:08 UTC, first and only run): FAIL. 19,818 markets with prices, 38,437
 snapshots with a model. Validity check passes: y(D) lies in the resolved bracket in 99.4% of
 1,985 events. M = 5c: 7,085 trades in 503 day clusters, -1.0c a contract, t -2.15; halves
 +86.0 / -154.7. M = 3c -1.0c (t -2.49), M = 10c -0.05c; price + 2c -1.9c. The edge was real
@@ -72,7 +72,7 @@ then -3.6c, -3.4c, -3.2c (2026Q2-Q4). Polymarket's price beats the model (Brier 
 no-fee markets +4.1c (t 5.06), fee-enabled -3.4c, but fees arrived later, so this mostly
 repeats the time split; every market listed now has fees. Baselines: NO on every bracket at
 S1 -0.6c, NO on brackets priced <= 10c -0.4c. No forward test.
-Check added after kbot.poly_low (2026-12-08 06:40 UTC): at S1 the history prices of an event's
+Check added after kbot.poly_low (2026-12-08 ~06:30 UTC): at S1 the history prices of an event's
 brackets (mutually exclusive, so they should add to about 1) had a median sum of 1.14, 1.26,
 1.21, 1.11 in 2025Q1-Q4 (9-22% of events above 1.5) and 1.02-1.03 from 2026Q1. The 2025 profit
 was earned at prices that were not tradeable, so it is not evidence of an early edge.

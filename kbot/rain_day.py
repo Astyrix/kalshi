@@ -58,12 +58,12 @@ the Kalshi mid (pooled and per-cluster gain with t); fit coefficients and traini
 Brier; no-model baselines (always NO at S1, always YES at S1).
 
 Corrections (2026-12-08 04:12 UTC, after the listing, before any price, forecast or CLI
-report was downloaded): the declaration was committed at 04:08 UTC (1138389), not ~05:00.
+report was downloaded): the declaration was committed at 04:10 UTC (1138389), not ~05:00.
 The listing's first KXRAIN day is Jul 15 2026, not Jul 16, so the fit window now ends
 Jul 14 2026 and no test day is in it. Listing: 3,925 markets, 3,920 yes/no, 40 stations,
 days Jul 15 - Dec 6 2026; 3,895 have at least one snapshot.
 
-Result (2026-12-08 05:10 UTC, first and only run): FAIL. 3,920 markets listed, 3,895 used
+Result (2026-12-08 ~05:05 UTC, first and only run): FAIL. 3,920 markets listed, 3,895 used
 (40 stations, none missing), 7,003 snapshots with a model price. Validity check passes:
 CLI "precip > 0" matches Kalshi's result in 3,893 of 3,893 markets (trace counts as no).
 Fit (14,721 station-days, Jul 2025 - Jul 14 2026, rain on 26.3%): Brier 0.084 (S1) and

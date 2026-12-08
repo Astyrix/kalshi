@@ -1,6 +1,6 @@
 """Are NEW weather markets mispriced? Polymarket's US lowest-temperature brackets, first 90 days.
 
-Declared 2026-12-08 (~06:30 UTC), before any price of these markets was downloaded. Seen
+Declared 2026-12-08 (committed 06:13 UTC, 6b3da58), before any price of these markets was downloaded. Seen
 before declaring: kbot.rain_day and kbot.poly_temp (both FAIL overall, both profitable in their
 first months and losing later), and a count of Polymarket's US "Lowest temperature in <city>
 on <date>?" events by station and first date (663 events, 12 stations; NYC from Apr 16 2026,
@@ -26,7 +26,7 @@ least 30 day clusters, mean > 0, t >= 2 over day sums, both halves (date order) 
 Context only: trades after the first 90 days; all trades; M = 3c / 10c; Brier vs price.
 Validity: y(D) in the resolved bracket in at least 80% of events, else INVALID.
 
-Result (2026-12-08 06:35 UTC, first and only run): FAIL by the declared rule, and the profit
+Result (2026-12-08 ~06:28 UTC, first and only run): FAIL by the declared rule, and the profit
 it does show is not real. 659 events (7,249 brackets), 12 stations; validity 97.6% of 656
 events. First 90 days: 2,898 trades in 134 days, +15.2c a contract, t 5.84, but halves -9.0 /
 +448.1 (needs both > 0). Later: +8.8c. All of the profit is in the ten cities launched Aug 21

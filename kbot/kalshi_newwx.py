@@ -1,6 +1,6 @@
 """Are NEW Kalshi temperature series mispriced in their first 90 days?
 
-Declared 2026-12-08 (~07:35 UTC), before any price of these series was downloaded or looked
+Declared 2026-12-08 (committed 06:59 UTC, 5061d56), before any price of these series was downloaded or looked
 at (except as noted). Seen before declaring: kbot.rain_day (KXRAIN, launched Jul 2026: +9.8c
 and +7.8c a contract in its first two months at real asks, negative from October), the
 Polymarket weather tests (their early profits came from untradeable prices), each series'
