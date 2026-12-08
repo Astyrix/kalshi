@@ -37,7 +37,7 @@ No model for a snapshot if any of the four p06 is missing.
 
 Model: logistic regression y ~ 1 + logit(pc) + logit(pm) + log1p(qs) (p clipped to
 0.005-0.995), one fit per snapshot slot, pooled over all stations of the universe, fit
-ONLY on days D from 2025-07-01 to 2026-07-15 (before the first KXRAIN day) with
+ONLY on days D from 2025-07-01 to 2026-07-15 (before the first KXRAIN day; see Corrections) with
 y = CLI daily precipitation > 0 (trace "T" = 0, missing = skipped). The test period
 (Jul 16 - Dec 7 2026) is never used to fit anything.
 
@@ -56,6 +56,12 @@ what the markets settle on and the verdict is reported as INVALID, whatever the 
 Descriptive only: by snapshot, side, city, model-p bucket, month; Brier of the model vs
 the Kalshi mid (pooled and per-cluster gain with t); fit coefficients and training
 Brier; no-model baselines (always NO at S1, always YES at S1).
+
+Corrections (2026-12-08 04:12 UTC, after the listing, before any price, forecast or CLI
+report was downloaded): the declaration was committed at 04:08 UTC (1138389), not ~05:00.
+The listing's first KXRAIN day is Jul 15 2026, not Jul 16, so the fit window now ends
+Jul 14 2026 and no test day is in it. Listing: 3,925 markets, 3,920 yes/no, 40 stations,
+days Jul 15 - Dec 6 2026; 3,895 have at least one snapshot.
 
   python -m kbot.rain_day list              # KXRAIN settled markets -> data/rain_day/markets.jsonl.gz
   python -m kbot.rain_day wx                # IEM NBS guidance + CLI daily reports per station
@@ -90,7 +96,7 @@ OUT = Path("reports/rain_day.json")
 SERIES = "KXRAIN"
 H = 3600
 D = 86400
-FIT_START, FIT_END = date(2025, 7, 1), date(2026, 7, 15)
+FIT_START, FIT_END = date(2025, 7, 1), date(2026, 7, 14)
 WX_END = date(2026, 12, 8)
 M_TEST = 0.05
 SLOTS = {"S1": (-1, 16), "S2": (0, 3)}       # (day offset from D, UTC hour)
