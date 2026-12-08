@@ -44,6 +44,10 @@ priced from the index level and recent volatility (`spx_fair`); deadline NO rest
 Still open: whether the modeled reward share holds and what fills cost
 forward (variants B, C, E, F); whether deadline NO keeps its edge as
 positions settle (months); the real-money question is the user's to decide.
+The forward tests that buy sides priced 95-99c (weather, gold/oil, all-category tail-NO, gas)
+are judged by their loss count, not by t: at a break-even loss rate near 1%, telling a real
+1c edge from none takes several hundred settled trades, so "no losses yet" means little
+(`slow_index`).
 
 ## Install
 
