@@ -47,7 +47,7 @@ positions settle (months); the real-money question is the user's to decide.
 The forward tests that buy sides priced 95-99c (weather, gold/oil, all-category tail-NO, gas)
 are judged by their loss count, not by t: at a break-even loss rate near 1%, telling a real
 1c edge from none takes several hundred settled trades, so "no losses yet" means little
-(`slow_index`; `python -m kbot.losscount` prints each test's count against break-even).
+(`slow_index`; `python -m kbot.losscount` prints each test's count against break-even; `python -m kbot.board` prints every forward test on one screen).
 
 ## Install
 
