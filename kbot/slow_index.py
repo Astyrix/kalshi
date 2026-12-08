@@ -40,6 +40,27 @@ D; S is a second, smaller test of the same mechanism.
 Reported, not tested: D on events before Oct 6 2026 only (never in any search); by side;
 number of losing trades; S by strike type; KXDIESELD without the 2-cent filter.
 
+RESULT (first and only run, 2026-12-08 09:51 UTC; declared 09:21 UTC, d699997; listing
+09:21, candles 09:21-09:50): D FAIL, S PASS by the declared rule, but neither is evidence
+of an edge (see the check below).
+* D, diesel: 181 trades on 89 days (966 of 1,002 candidates quoted), +0.87c a contract,
+  t 1.54, halves +1.26 / +0.31, 1 loss. Before Oct 6: 95 trades, +1.38c, no loss; from
+  Oct 6: 86 trades, +0.30c, 1 loss. NO side +1.54c (115, no loss), YES side -0.30c (66,
+  1 loss). Without the 2-cent strike filter: 371 trades, +0.33c, 4 losses, t 0.49.
+* S, SOFR: 93 trades on 37 days, +1.17c a contract, t 11.26, halves +0.60 / +0.48, no
+  loss; all NO on far brackets (YES mid 2.8c). Holm passes.
+* Check added after the run (it does not change the declared verdicts): with almost no
+  losses, t over events only measures how evenly sized the small wins are; the risk in a
+  97c bet is the rare loss. The break-even loss rate (mean of 1 - price - fee) is 1.42%
+  for D and 1.17% for S. If losses happened at exactly that rate, the observed count or
+  fewer (1 of 181; 0 of 93) would occur 27% (D) and 34% (S) of the time, and trades in
+  one day share their fate, so the true evidence is weaker still. Neither shows an edge;
+  the declared t-test was the wrong test for this payoff, and later tests of near-certain
+  sides should use a loss-count test. (For comparison, gas T3 had 18 losses in 2,234
+  trades against about 31 expected at break-even.)
+* Size: SOFR traded 624k contracts in four months, diesel 8.5M; at ~1c a contract, even
+  a real edge here would be worth a few dollars a day.
+
   python -m kbot.slow_index list
   python -m kbot.slow_index fetch
   python -m kbot.slow_index run        # writes reports/slow_index.json
