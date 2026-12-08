@@ -44,6 +44,11 @@ def main():
             v = s.get(k) or {}
             print(f"  {k}: {v.get('trades', 0)} trades, {v.get('settled', 0)} settled ({v.get('yes_came_true', 0)} YES), "
                   f"settled ${v.get('settled_usd', 0):.2f}, open ${v.get('open_cost_usd', 0):.0f} marked ${v.get('open_marked_at_no_bid_usd', 0):.2f}")
+    s = read("state/mve_live/summary.json")
+    if s:
+        i = s.get("independent_all") or {}
+        print(f"Cheap-combo quoter, live legs (mve_live): {s.get('sampled')} sampled, {s.get('verdict')}; independent: "
+              f"{i.get('won_trades', 0)} won settled, P&L ${i.get('pnl', 0)}, {i.get('hits', 0)} hits vs {i.get('expected_hits', 0)} expected")
     print("95-99c tests (loss count)")
     for name, fp in TESTS.items():
         T = read(fp)
