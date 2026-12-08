@@ -108,7 +108,7 @@ def list_markets():
     DATA.mkdir(parents=True, exist_ok=True)
     cl = Slow(0.15)
     allser = cl.get("series", {}).get("series") or []
-    skip = set(ORIG) | set(XTEST)
+    skip = set(ORIG) | (set(XTEST) - {"KXHIGHTEWR", "KXHIGHTSAN"})   # the 9 analysed xtest cities; EWR, SAN never were
     cands = [s["ticker"] for s in allser if re.match(r"^KX(LOWT|HIGHT)[A-Z]+$", s["ticker"])
              and s["ticker"] != "KXLOWTPERIOD" and s["ticker"] not in skip]
     rows, info = [], {}
