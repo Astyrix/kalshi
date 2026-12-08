@@ -40,6 +40,29 @@ Reported: m = 10%, 50%, 100% for both books; share of taker-YES contracts won; m
 test with a maker fee of 0.0175 x q x (1 - q) a contract (Kalshi's maker rate on series
 that charge one; whether combos do is not known here).
 
+Fetch note: the leg-candle step was split into two parts (dbb0a57, 10:39 UTC, before any
+leg was fetched; fetch only, rules unchanged). Combos 10:00-10:37 UTC, legs 10:39-12:24.
+Coverage: 5,000 combos (all with legs and trades; 9,240 trades), 29,316 leg markets, all
+fetched, 29,259 with candles.
+
+RESULT (first and only run, 2026-12-08 12:25 UTC): FAIL. A plain quoter loses, at every
+markup, although combo sellers as a group earned 10.7% (kbot.mve_study): it wins only the
+requests it prices below everyone else, and those are the ones it underprices.
+* Test (independent legs, m = 25%): 3,898 taker-YES trades priced (733 skipped for a
+  missing leg quote, all books), 961 won (7.1% of contracts), premium $18,497, P&L -$9,520
+  (margin -51%); by date -$272 a day, t -1.40, halves -$1,749 / -$7,771, 18 of 35 dates up.
+  With a maker fee: -$9,747.
+* Other markups, independent: 10% -$2,243 (-7% of premium, t -0.23), 50% -$5,196 (-39%),
+  100% -$4,396 (-49%). Same-game combos lose more: -34% to -103% of premium.
+* Independent, m = 25%, by YES price: 0-2c +$464 (all won at the 1c floor, none hit),
+  2-5c +$635, 5-10c +$223, 10-25c -$4,527, 25-50c -$4,350, 50c+ -$1,965. Positive only on
+  the cheapest combos, the band where sellers' margin is largest; a few hundred dollars
+  on a few hundred trades, found after the run, so not a result.
+* Caveat: leg prices are hourly candle mids up to 3 h old; a live quoter would use fresher
+  prices, and in-game legs move fast. That penalizes this replay, but the pattern (losses
+  concentrated where the quoter wins, worst on correlated same-game combos) is the
+  winner's curse, which fresher prices alone do not remove.
+
   python -m kbot.mve_quote combos      # sample + market records + trades
   python -m kbot.mve_quote legs --part 0/2   # leg candles (and --part 1/2)
   python -m kbot.mve_quote run         # writes reports/mve_quote.json
