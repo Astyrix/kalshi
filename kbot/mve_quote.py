@@ -41,7 +41,7 @@ test with a maker fee of 0.0175 x q x (1 - q) a contract (Kalshi's maker rate on
 that charge one; whether combos do is not known here).
 
   python -m kbot.mve_quote combos      # sample + market records + trades
-  python -m kbot.mve_quote legs        # leg candles
+  python -m kbot.mve_quote legs --part 0/2   # leg candles (and --part 1/2)
   python -m kbot.mve_quote run         # writes reports/mve_quote.json
 """
 from __future__ import annotations
@@ -161,15 +161,15 @@ def leg_windows(C):
     return W
 
 
-def legs():
+def legs(part=0, parts=1):
     C = read("combos_*.jsonl.gz")
     W = leg_windows(C)
     done = read("legs_*.jsonl.gz")
-    todo = sorted(k for k in W if k not in done)
-    log(f"{len(W)} leg markets; {len(todo)} to fetch")
+    todo = [k for i, k in enumerate(sorted(W)) if i % parts == part and k not in done]
+    log(f"{len(W)} leg markets; part {part}/{parts}: {len(todo)} to fetch")
     cl = Quick(0.2)
     g = lambda o: f((o or {}).get("close_dollars", (o or {}).get("close")))
-    with gzip.open(DATA / f"legs_{int(time.time())}.jsonl.gz", "wt") as fh:
+    with gzip.open(DATA / f"legs_{int(time.time())}_{part}.jsonl.gz", "wt") as fh:
         for i, k in enumerate(todo):
             s, a, b = W[k]
             a, b = int(a - 3 * H), int(b + H)
@@ -188,8 +188,8 @@ def legs():
             fh.write(json.dumps(dict(t=k, candles=rows_)) + "\n")
             if (i + 1) % 500 == 0:
                 fh.flush()
-                log(f"legs {i + 1}/{len(todo)}")
-    log("legs done")
+                log(f"legs part {part}: {i + 1}/{len(todo)}")
+    log(f"legs part {part} done")
 
 
 def game(ev):
@@ -290,8 +290,13 @@ def run():
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["combos", "legs", "run"])
+    ap.add_argument("--part", default="0/1")
     a = ap.parse_args(argv)
-    {"combos": combos, "legs": legs, "run": run}[a.cmd]()
+    if a.cmd == "legs":
+        i, n = map(int, a.part.split("/"))
+        legs(i, n)
+    else:
+        {"combos": combos, "run": run}[a.cmd]()
 
 
 if __name__ == "__main__":
