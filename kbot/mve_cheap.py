@@ -27,6 +27,28 @@ that P(at most that many | each won trade hits with probability equal to its quo
 Reported: same-game book; trades priced 0-2c and 2-5c separately; capital (NO
 collateral, 1 - q per won contract) and P&L per dollar of it.
 
+RESULT (first and only run, 2026-12-08 16:20 UTC; declared 12:38 UTC, 2ffc1c7; combos
+fetched by 13:36; leg candles 13:37-16:19, both parts stopped by the 2-hour job limit at
+15:37 with 11,000 of 16,699 markets each done and resumed at once from the saved files,
+then checked complete: 0 left to fetch): PASS, narrowly.
+* Test (independent legs, trades under 5c, m = 25%): 3,498 taker-YES trades, 459 won
+  (3.4% of contracts), +$2,843.77 on $3,198.76 of premium sold (margin 89%), 35 dates,
+  +$81 a date, t 2.48, halves +$1,298 / +$1,545, 34 of 35 dates up. Hits: 2 of the 459
+  won trades settled YES against 6.48 expected at our quotes, P = 0.042 (needed < 0.05).
+  5,000 combos, 33,398 leg markets, 1,208 trades skipped for a missing leg price.
+* Reported, not tested: 0-2c +$1,295 (t 1.64, no hits); 2-5c +$1,549 (t 1.92); same-game
+  book +$5,251 (t 3.51); every price, independent, +$5,096 (t 3.95).
+* Collateral (NO side, 1 - q a won contract) summed over trades: $224,363, so +1.27% of
+  it; but holds are short (checked after the run: median 1.5 h, 90th percentile 3.3 h),
+  so the average collateral tied up was $873 and the peak $79,445 (one large fill).
+* Checked after the run (none of this changes the verdict): a 0.0175 q (1 - q) maker fee
+  would cost $55-57; the P&L is concentrated: 10 of 301 combos give $1,809 of the $2,844;
+  the two hits cost $246 and $98, and one date (Nov 3) lost $329. So the edge rests on a
+  few large fills and a hit count that passes at P = 0.042: real, but thin evidence.
+* Limits: leg prices are hourly and up to 3 h old; the replay assumes a quote under the
+  fill price wins the request. Quoting combos needs the account owner's API access and
+  their decision (README).
+
   python -m kbot.mve_cheap combos
   python -m kbot.mve_cheap legs --part 0/2     # and --part 1/2
   python -m kbot.mve_cheap run                 # writes reports/mve_cheap.json
