@@ -35,6 +35,19 @@ Reported, not tested: calibration (YES rate against mean p) in p bands 3-50, 50-
 70-80, 80-90, 90-97c; the rules at c = 1c and 3c; entry 24 h earlier (T - 24 h); by
 quarter of the end date; markets above vs below the median volume.
 
+RESULT (2026-12-08; declared 20:07 UTC, 65d588c; listed and fetched 20:07-20:23 UTC; run
+once 20:24 UTC): FAIL, all three rules. 1,626 markets listed, 1,576 priced at T. The
+market already prices the beat bias: mean YES price 71.2% against a YES (beat) rate of
+73.4%, about 2c, which the 2c cost takes.
+* YES_ALL: +0.18c a contract, 60 weeks, t 0.18, halves -$14.86 / +$17.67.
+* NO_ALL: -4.18c, t -3.43.
+* YES_LE75 (693 markets): +1.19c, t 0.64, halves -$1.56 / +$9.78.
+Calibration (mean price -> beat rate): 3-50c 32.0% -> 35.4%; 50-70c 61.3% -> 65.7%;
+70-80c 74.9% -> 73.8%; 80-90c 85.0% -> 85.9%; 90-97c 92.9% -> 96.1%. At 1c cost YES_ALL
++1.18c (t 1.13); at 3c -0.82c. Entry a day earlier: +0.02c. Higher-volume half -1.32c,
+lower-volume half +1.68c (t 1.04). By quarter YES_ALL ranges from -4.85c (2026Q1, t -2.79)
+to +2.69c (2026Q4). No edge worth trading.
+
   python -m kbot.poly_earn list      # data/poly_earn/markets.json
   python -m kbot.poly_earn fetch     # data/poly_earn/prices.jsonl.gz (resumable)
   python -m kbot.poly_earn run       # reports/poly_earn.json
