@@ -63,6 +63,18 @@ The listing's first KXRAIN day is Jul 15 2026, not Jul 16, so the fit window now
 Jul 14 2026 and no test day is in it. Listing: 3,925 markets, 3,920 yes/no, 40 stations,
 days Jul 15 - Dec 6 2026; 3,895 have at least one snapshot.
 
+Result (2026-12-08 05:10 UTC, first and only run): FAIL. 3,920 markets listed, 3,895 used
+(40 stations, none missing), 7,003 snapshots with a model price. Validity check passes:
+CLI "precip > 0" matches Kalshi's result in 3,893 of 3,893 markets (trace counts as no).
+Fit (14,721 station-days, Jul 2025 - Jul 14 2026, rain on 26.3%): Brier 0.084 (S1) and
+0.079 (S2). M = 5c: 1,206 trades in 138 day clusters, +1.3c a contract, t 1.02 (needs 2),
+halves +34.7 / -19.0. M = 3c +1.2c (t 1.01), M = 10c +2.8c (t 1.61); both lose in the
+second half. The edge was there when the series was new and is gone now: by month
+Jul +9.8c, Aug +7.8c, Sep +0.4c, Oct -3.5c, Nov -4.1c, Dec +0.5c. Kalshi's mid is better
+calibrated than the model (Brier 0.0767 vs 0.0793; per day the model is better on 69 of
+139, gain t 0.09). No-model baselines lose: always NO at S1 -2.5c (t -3.86), always YES
+-4.9c. No forward test.
+
   python -m kbot.rain_day list              # KXRAIN settled markets -> data/rain_day/markets.jsonl.gz
   python -m kbot.rain_day wx                # IEM NBS guidance + CLI daily reports per station
   python -m kbot.rain_day fetch --part 0/2  # Kalshi hourly candles (and --part 1/2, own files)
