@@ -54,6 +54,10 @@ Descriptive: by slot, side, city, fees on/off, model-p bucket, quarter; Brier of
 vs the price (pooled and per cluster); no-model baselines (NO on every bracket at S1;
 NO on brackets priced <= 10c at S1).
 
+Code fix (2026-12-08 05:20 UTC, before any price, forecast or observation): the listing
+passed the keyset cursor as "cursor" and re-read the first page; it is "after_cursor"
+(pages hold 100 events).
+
   python -m kbot.poly_temp list              # events + brackets -> data/poly_temp/markets.jsonl.gz
   python -m kbot.poly_temp wx                # IEM NBS + ASOS per station
   python -m kbot.poly_temp fetch --part 0/2  # CLOB price history (and --part 1/2, own files)
@@ -175,7 +179,7 @@ def list_markets():
     DATA.mkdir(parents=True, exist_ok=True)
     s = requests.Session()
     p = {"tag_slug": "weather", "closed": "true", "limit": 500, "order": "endDate", "ascending": "false"}
-    evs, n, pages = [], defaultdict(int), 0
+    evs, n, pages, seen = [], defaultdict(int), 0, set()
     while True:
         r = get(s, f"{GAMMA}/events/keyset", p, pause=0.2)
         if r is None:
@@ -185,8 +189,9 @@ def list_markets():
         pages += 1
         for e in page:
             t = e.get("title") or ""
-            if not t.startswith("Highest temperature in "):
+            if not t.startswith("Highest temperature in ") or e["id"] in seen:
                 continue
+            seen.add(e["id"])
             n["high_events"] += 1
             st = station_of(e.get("description") or ((e.get("markets") or [{}])[0].get("description")))
             if not st or st not in TZ:
@@ -224,7 +229,7 @@ def list_markets():
         cur = d.get("next_cursor")
         if not cur or not page:
             break
-        p["cursor"] = cur
+        p["after_cursor"] = cur
     evs.sort(key=lambda e: hashlib.sha1(e["event"].encode()).hexdigest())
     sel, tot = [], 0
     for e in evs:
