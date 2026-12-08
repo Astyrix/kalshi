@@ -31,6 +31,24 @@ for A and C, trades in the last hour before the combo's close vs earlier; 75-90c
   python -m kbot.mve_exact sample
   python -m kbot.mve_exact fetch --part 0/2      # and --part 1/2
   python -m kbot.mve_exact run                   # writes reports/mve_exact.json
+
+RESULT (2026-12-08; sample drawn 18:38 UTC, trades fetched 18:45-19:59 UTC in two parts,
+all 11,993 sampled combos; run once at 19:59 UTC): FAIL for both cells, so mve_mass's
+three cells are an artifact of last-price measurement.
+* A, NCAAWB: only 237 of the 5,000 combos had a taker-YES trade at 75-100c (506 trades,
+  118,786 contracts, $103.7k paid). Buyers lost $5,941, ROI -5.7%; 33 dates, mean
+  -$180 a date, t -0.60; halves +$3,818 / -$9,759. Last hour before close -32.4%
+  ($31.2k paid), earlier +5.8%; 75-90c -11.6%, 90-100c +3.4% (t 1.68).
+* C, NBA+NHL 3-leg lines: 68 of 4,000 combos, 75 trades, 17,810 contracts, $15.2k paid.
+  Buyers +$2,284, ROI +15.1%; 25 dates, mean +$91, t 1.94 (one-sided p 0.026, Holm
+  needed 0.025); halves +$364 / +$1,921. FAIL by t < 2 and by Holm. Last hour +9.8%,
+  earlier +18.8%; 75-90c +17.2%, 90-100c +9.1%. Too few trades to act on, and chosen
+  as the best of 14,862 cells, so not carried forward.
+* Z, control (any combo): 26 of 3,000 combos, 63 trades, $4.6k paid, +$180, ROI +4.0%,
+  t 0.23.
+Under mve_mass's last-price measurement these cells looked like +2-3% on millions of
+dollars; at the prices actually paid, trades at 75c or more are rare (under 5% of the
+combos in each cell) and show no edge that survives the declared test.
 """
 from __future__ import annotations
 

@@ -57,6 +57,11 @@ NFL moneyline 2-leg, NCAAMB+NFL).
 * Reporting fix after the run: the list meant to show the cells worst for buyers was
   sorted the wrong way (it repeated the best); fixed and re-run for that list only (the
   tests are deterministic and unchanged).
+* SECOND STAGE (kbot/mve_exact.py, run 2026-12-08 19:59 UTC): FAIL. Valued at the
+  prices buyers actually paid, NCAAWB combos bought at 75-100c lost 5.7% (t -0.60) and
+  NBA+NHL 3-leg lines made +15.1% on only 75 trades (t 1.94, short of 2 and of Holm).
+  As declared, the three cells above are recorded as an artifact of last-price
+  measurement. No combo cell where buyers win.
 
   python -m kbot.mve_mass run        # writes reports/mve_mass.json
 """
