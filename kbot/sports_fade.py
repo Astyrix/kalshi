@@ -34,6 +34,17 @@ profit per contract > 0, t >= 2 over per-game sums, and both halves (games in cl
 order) > 0. Also printed: by league, by side, the same trades without costs (to show what
 the spread and fees take), and the mean mid move from t to t + N after a signal.
 
+Correction: the header says ~00:55 UTC; the declaration was committed at 00:36 UTC (6fd8d24),
+before any download. The container restarted during the fetch; the partial candle file was
+cut back to its 1,052 readable games and the fetch resumed (no game fetched twice).
+
+Result (2026-12-08 01:20 UTC, first and only run): FAIL. 1,742 games listed, 1,719 with quoted
+minutes. D = 10c, N = 5: 4,207 trades in 1,214 games, -5.8c a contract, t -24.7, both halves
+negative (-123, -122). Without slippage and fees still -1.0c (crossing the spread twice). After
+a signal the mid moves only +0.4c in the fade's favour over 5 minutes: a 10c+ one-minute move
+is news, not overreaction. Every league (NFL -5.7c, NBA -4.6c, NHL -6.8c, NCAAF -5.7c, NCAAMB
+-6.3c, MLB -3.6c), both sides and every D/N pair (5-15c, 2-30 min) lose 5-7c a contract.
+
   python -m kbot.sports_fade list
   python -m kbot.sports_fade fetch
   python -m kbot.sports_fade run           # writes reports/sports_fade.json

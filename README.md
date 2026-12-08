@@ -39,7 +39,7 @@ copying Polymarket's past winners; mention markets; Rotten Tomatoes score
 drift; gas-price trends; quoting at the touch in 28 other high-reward
 liquidity series (`lip_series touch`; Grammys alone passed, now variant G); S&P 500 brackets
 priced from the index level and recent volatility (`spx_fair`); deadline NO restricted to
-7-30 days before the deadline (`deadline_short`: Polymarket +1.5c, t 1.02). Crypto touch markets ("will BTC ever be above X by month end") priced from each coin's own path history (`crypto_touch`: +5.5c on 1,030 trades but t 1.05 over 31 period ends, mostly one coin, ZEC; Kalshi's prices are better calibrated on BTC, ETH, SOL and XRP). Not testable: trading economic releases the moment they print. Kalshi's CPI, payrolls, unemployment and jobless-claims markets close at 8:29 ET, a minute before the release, and Fed-decision markets at 1:55-1:59 pm.
+7-30 days before the deadline (`deadline_short`: Polymarket +1.5c, t 1.02). Crypto touch markets ("will BTC ever be above X by month end") priced from each coin's own path history (`crypto_touch`: +5.5c on 1,030 trades but t 1.05 over 31 period ends, mostly one coin, ZEC; Kalshi's prices are better calibrated on BTC, ETH, SOL and XRP). Fading sharp in-game moves in game-winner markets (`sports_fade`: a 10c one-minute move gives back 0.4c in 5 minutes; -5.8c a contract after costs, t -24.7 over 1,214 games). Not testable: trading economic releases the moment they print. Kalshi's CPI, payrolls, unemployment and jobless-claims markets close at 8:29 ET, a minute before the release, and Fed-decision markets at 1:55-1:59 pm.
 
 Still open: whether the modeled reward share holds and what fills cost
 forward (variants B, C, E, F); whether deadline NO keeps its edge as
