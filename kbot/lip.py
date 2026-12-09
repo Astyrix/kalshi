@@ -116,6 +116,19 @@ C, E, F and G read the 09:33 census until a manual census at ~22:50. Fixed in co
 only (lip_series now writes series_fee_types.json; Fees.get refetches any non-dict
 entry); no rule changed.
 
+Fix (found 2026-12-09 ~10:25 UTC, while declaring H): Kalshi excludes a snapshot
+unless BOTH sides reach the Target Size, but paper_cycle only checked the sides we
+quote. That overstates rewards when a side we do not quote (E's YES side, H's
+expensive side) or a side that stopped quoting after a 2 x Target fill is thinner
+than 1,000 contracts. From 10:23 UTC every read checks both sides (with our orders
+where we have them) and credits nothing when either falls short; each variant gets
+it at its next restart (H restarted from empty state, having run 6 minutes; H's
+picks also require the side it does not quote to meet the Target Size now, in
+the census). Size of the error at the fix, one book read per active market: B 0
+of 20 markets excluded, C 0 of 20, F 1 of 100 ($3 of its $325 active reward), G
+0 of 100, E 1 of 20 ($2 of $135). Sides stopped at 2 x Target: B 3, C 9, F 1,
+E 4. Past rewards are not recomputed (the books of past reads were not kept).
+
 Bug fix (found 2026-12-09 ~06:55 UTC, while checking daily reward totals): when a
 market's program ended and Kalshi started a new program on the same market, `pick`
 quoted it again and REPLACED its record, erasing that record's modeled reward and its
@@ -341,7 +354,11 @@ MAX_REF = None                                 # variant H: quote only sides pla
 
 
 def cheap_sides(r):
-    return [s for s in SIDES if (r.get(s) or {}).get("place") is not None and r[s]["place"] <= MAX_REF + EPS]
+    ss = [s for s in SIDES if (r.get(s) or {}).get("place") is not None and r[s]["place"] <= MAX_REF + EPS]
+    # a side we do not quote must reach the Target Size by itself, or every snapshot is excluded
+    if any(not (r.get(o) or {}).get("ok_now") for o in ("yes", "no") if o not in ss):
+        return []
+    return ss
 
 
 def rank_value(r):
@@ -448,6 +465,16 @@ def paper_cycle(cl, st, info_cache, log):
             sc = score_side(lv, mk["target"], mk["df"], ranges, ours=(o["price"], o["left"]) if o["left"] > 0 else None)
             snap += sc["our_score"] / sc["total"] if sc["ok"] and sc["total"] > 0 else 0.0
             sd["last_best"] = lv[0][0] if lv else None
+        # Kalshi excludes a snapshot unless BOTH sides reach the Target Size (fix of 2026-12-09, see docstring)
+        both_ok = True
+        for side in ("yes", "no"):
+            o = mk["sides"][side].get("order") if side in (mk.get("quote_sides") or SIDES) else None
+            ours = (o["price"], o["left"]) if o and o["left"] > 0 else None
+            if not score_side(side_levels(book, side), mk["target"], mk["df"], ranges, ours=ours)["ok"]:
+                both_ok = False
+        if not both_ok:
+            snap = 0.0
+            mk["excluded"] = mk.get("excluded", 0) + 1
         dt = min(120.0, tnow - mk.get("last_read", tnow - 60))
         mk["reward"] += snap / 2 * mk["per_s"] * dt
         mk["reads"] += 1
