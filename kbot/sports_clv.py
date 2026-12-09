@@ -40,13 +40,33 @@ sports_maker); by league; by YES price band and taker side; by trade size; by ti
 the mark (< 1 h, 1-24 h, > 24 h); universe B with the same measures; games dropped; games
 whose fetch hit the 50-page cap.
 
-DEVIATION (2026-12-09 03:06 UTC, before the corrected run): the first fetch (02:52-03:03
+DEVIATION (2026-12-09 03:04 UTC, commit facc612, before the corrected run): the first fetch (02:52-03:03
 UTC) read only markets/trades, which returns nothing for games settled before Kalshi's
 archive cutoff (Oct 6 2026); 726 of 811 games came back empty, so the first run
 (03:03-03:04 UTC) kept only 81 games: FAIL by the 300-game floor, not by the markout. It
 also showed universe B (net -0.53c a contract, t -4.75; gross -0.15c, t -1.43). Fix:
 `refetch` reads historical/trades for every game whose trade list is empty (games with
 some trades are left as they are). Rules, window and verdict unchanged.
+
+RESULT (2026-12-09; declared 02:52 UTC, 61742c6; listed 02:52; fetched 02:52-03:03,
+refetched from historical/trades 03:05-03:11; corrected run once 03:11-03:12 UTC): FAIL.
+* A (Jul 1 - Oct 5 2026): 811 games listed (NFL 110, NBA 3, NHL 98, NCAAF 300, MLB 300,
+  NCAAMB 0), 28 dropped for a thin close, 2 hit the page cap, 783 kept, 186.7M contracts.
+  Makers' markout to the closing price, net of the maker fee: -$596k, -0.32c a contract,
+  t -1.72 (halves -$475k / -$121k). Before the fee: +$68k, +0.04c, t 0.20. At settlement
+  the same trades: -0.81c (t -0.24).
+* The closing price is calibrated: result minus close +0.013 (t 0.84); 0-20c closes at 8.1%
+  win 11.0%, 40-60c 50.0% vs 49.9%, 80-100c 92.3% vs 93.0%.
+* By league (net): MLB -0.68c (t -5.09), NFL -0.45c (t -3.12), NHL -0.16c, NCAAF +0.46c
+  (t 0.69). Taker side YES costs makers in every band from 0 to 80c (-0.09c to -0.48c);
+  no cell reaches t 2. Trades in the last hour before the mark: -0.38c (t -4.68).
+* B (sports_maker's 1,348 games, Oct 6 - Dec 7, secondary): 1,235 kept, 357.6M contracts;
+  net -0.53c (t -4.75), before the fee -0.15c (t -1.43); its +4.67c at settlement was the
+  game results (close calibration t -1.26). NCAAMB is the only league above zero (+1.2c,
+  t 0.89).
+Before the game, takers on Kalshi's game winners trade at about the closing price: the
+spread makers collect is eaten by price moves after their fills, and the 0.0175 maker fee
+turns it negative. Pre-game sports making is closed; the forward quoter is not built.
 
   python -m kbot.sports_clv list
   python -m kbot.sports_clv fetch --part 0/2      # and 1/2
