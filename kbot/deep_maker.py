@@ -36,6 +36,17 @@ the median fill time), at least 100 events. Reported, not part of the verdict: p
 contract, by category, by P0 band, a 1-hour markout (the last trade price at least 1 h
 after the fill, YES-side), and the same numbers on shock_fade's own data as a check.
 
+RESULT (fetched 10:03-10:13 UTC, run once 10:13 UTC 2026-12-09): FAIL at every depth.
+The exclusion of shock_fade's events left 2,300 eligible markets (all taken).
+* d 5c: 15,353 fills, 746 events, -$5,071, -3.30c a contract, t -4.74, halves -$2,464 / -$2,607.
+* d 10c: 7,289 fills, 588 events, -$1,333, -1.83c, t -1.22, halves -$240 / -$1,093.
+* d 15c: 4,639 fills, 505 events, +$480, +1.04c, t 0.41, halves +$887 / -$407.
+1-hour markouts -5.3c, -6.5c, -6.4c: a sweep that goes through a resting order keeps
+going. The same model on shock_fade's data (check only): -7.7c, -8.6c, -6.7c. Nothing in
+any category or price band holds in both samples. A burst big enough to reach an order
+5-15c away is mostly news; the 61%-kept figure of shock_fade means a fill at depth d of a
+jump m loses about 0.61 m - d, and most jumps that reach d are well beyond it.
+
   python -m kbot.deep_maker list
   python -m kbot.deep_maker fetch --part 0 --parts 2   (and --part 1)
   python -m kbot.deep_maker run
