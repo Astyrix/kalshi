@@ -44,6 +44,21 @@ halves (shocks before / after the median burst time), at least 150 events. Repor
 too, not part of the verdict: per-contract mean, by category, shock size (8-15c, 15-30c,
 30c+), P0 band, and the 60-minute markout (mid at T + 60 min minus entry).
 
+RESULT (fetched 08:47-09:57 UTC, run once 10:00 UTC 2026-12-09): FAIL, both ways.
+6,000 markets, 6,148 shocks in 2,921 of them; 2,577 skipped for a spread above 15c.
+* fade: 3,524 trades, 1,177 events, -$1,935 on 10-lots, -5.49c a contract, t -7.55,
+  halves -$1,000 / -$935; 60-minute markout -4.07c. Negative in every category but
+  Crypto (+0.1c), every move size and every P0 band.
+* follow: 3,298 trades, 1,117 events, -$1,694, -5.13c, t -6.66, halves -$798 / -$896;
+  markout -3.69c.
+Checked afterwards (descriptive, not part of the rule): at T (60 s after the burst) the
+mid keeps a median 61% of the move (mean 68%), and an hour later 62% (71%): what snaps
+back does so within the minute, as the book refills behind one order that walked it,
+and after that the price neither reverts nor continues. The median spread at T is 8c,
+so a taker at T pays the half-spread and the fee in either direction and nothing else
+moves. Only a resting order already in the book when the burst hits could catch the
+snap-back, which is the maker side (and its adverse selection) tested elsewhere.
+
   python -m kbot.shock_fade list
   python -m kbot.shock_fade fetch --part 0 --parts 2   (and --part 1)
   python -m kbot.shock_fade candles
