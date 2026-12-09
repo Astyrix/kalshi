@@ -80,6 +80,21 @@ G. (added 2026-12-07, before any G result) variant F's rules on the Grammy
    test reads rewards and inventory marked at the mid. Success: rewards +
    marked inventory > 0 after 14 days with fills in at least 10 markets.
    `--series-prefix KXGRAMMY --max-markets 100 --state state/lip_grammy`.
+H. (added 2026-12-09 10:16 UTC, before any H result) cheap side only, every series:
+   the Dec 9 census has no market where both sides sit at 3c or less, but 1,833
+   markets where one side's Reference Price is 1-3c, half of whose pools is
+   $16.8k/day. B's quoting, fill and reward rules, except that a market is
+   quoted only on its sides whose census placement price is at most 3c
+   (`--max-ref 0.03`); at each read a side whose placement has risen above 3c is
+   cancelled and earns nothing until it comes back. Top 100 by census reward on
+   those sides per dollar ((reward/day x share / 2) / (price x Target Size)),
+   both sides allowed when both are cheap. Fills are long shots bought at 1-3c
+   (makers buying under 20c gained in lip_hist; takers selling them are mostly
+   buying the 97-99c favourite). Settled inventory P&L counts as it settles;
+   open inventory is marked at our side's best bid when only one side is
+   quoted (the other side's book is not kept), as in E. Success: rewards + settled + marked
+   inventory P&L > 0 after 14 days, fills in at least 20 markets, and still > 0
+   without the best market. `--max-ref 0.03 --max-markets 100 --state state/lip_cheap`.
    Known limits: one read a minute stands in for one a second; a real 1,000-lot
    at the reference price would change other traders' behaviour; queue
    position is approximate.
@@ -322,6 +337,20 @@ DEADLINE_ONLY = False
 SIDES = ("yes", "no")
 SERIES_PREFIX = ""
 MAX_MARKETS = 20
+MAX_REF = None                                 # variant H: quote only sides placed at or below this price
+
+
+def cheap_sides(r):
+    return [s for s in SIDES if (r.get(s) or {}).get("place") is not None and r[s]["place"] <= MAX_REF + EPS]
+
+
+def rank_value(r):
+    if MAX_REF is None:
+        return r["ours_per_day"] / r["capital"]
+    ss = cheap_sides(r)
+    ours = sum(r["reward_per_day"] * r[s]["share"] / 2 for s in ss)
+    cap = sum(r[s]["place"] * r["target"] for s in ss)
+    return ours / cap if cap > 0 else 0.0
 
 
 def deadline_ok(r, tnow):
@@ -339,7 +368,7 @@ def deadline_ok(r, tnow):
 def eligible(r, tnow):
     return ("maker" not in str(r.get("fee_type") or "")) and r["close_ts"] > tnow + MIN_CLOSE_S and r["prog_end"] > tnow + 2 * 3600 \
         and r["capital"] > 0 and not r["crossed"] and (not DEADLINE_ONLY or deadline_ok(r, tnow)) \
-        and str(r.get("series") or "").startswith(SERIES_PREFIX)
+        and str(r.get("series") or "").startswith(SERIES_PREFIX) and (MAX_REF is None or bool(cheap_sides(r)))
 
 
 def load_state():
@@ -392,7 +421,7 @@ def paper_cycle(cl, st, info_cache, log):
         tr = sorted(tr, key=lambda t: t.get("created_time", ""))
         ranges = mk["ranges"]
         snap = 0.0
-        for side in SIDES:
+        for side in (mk.get("quote_sides") or SIDES):
             sd = mk["sides"][side]
             o = sd.get("order")
             if o:
@@ -407,6 +436,10 @@ def paper_cycle(cl, st, info_cache, log):
                 continue
             px = placement(lv, mk["target"])
             size = mk["target"]
+            if MAX_REF is not None and px > MAX_REF + EPS:    # variant H: the side is no longer cheap
+                sd["order"] = None
+                sd["last_best"] = lv[0][0] if lv else None
+                continue
             if not o or abs(o["price"] - px) > EPS or o["left"] <= 0:
                 ahead = sum(q for p, q in lv if abs(p - px) < EPS)
                 sd["order"] = o = dict(price=px, left=size, ahead=ahead, placed=int(tnow))
@@ -480,7 +513,7 @@ def pick(cl, st, rows, log):
     log(f"census: {json.dumps(summarize(rows))}")
     active = [tk for tk, m in st["markets"].items() if m.get("active")]
     cand = sorted((r for r in rows if eligible(r, tnow) and r["ticker"] not in active),
-                  key=lambda r: -r["ours_per_day"] / r["capital"])
+                  key=lambda r: -rank_value(r))
     for r in cand[:max(0, MAX_MARKETS - len(active))]:
         mi = (cl.get(f"markets/{r['ticker']}", {}) or {}).get("market") or {}
         old = st["markets"].get(r["ticker"])
@@ -497,12 +530,14 @@ def pick(cl, st, rows, log):
             ranges=mi.get("price_ranges") or [dict(start="0", end="1", step="0.01")], picked=now_iso(),
             census_ours_per_day=r["ours_per_day"], census_capital=r["capital"], reward=0.0, reads=0, snap_sum=0.0,
             sides={s: dict(filled=0.0, cost=0.0, order=None) for s in ("yes", "no")})
+        if MAX_REF is not None:
+            st["markets"][r["ticker"]]["quote_sides"] = cheap_sides(r)
         log(f"QUOTE {r['ticker']} ({r['title']} / {r['yes_sub']}): reward ${r['reward_per_day']:.0f}/day, "
             f"census ours ${r['ours_per_day']:.2f}/day on ${r['capital']:.0f}")
 
 
 def main(argv=None):
-    global STATE, MIN_CLOSE_S, DEADLINE_ONLY, SIDES, SERIES_PREFIX, MAX_MARKETS
+    global STATE, MIN_CLOSE_S, DEADLINE_ONLY, SIDES, SERIES_PREFIX, MAX_MARKETS, MAX_REF
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["census", "paper"])
     ap.add_argument("--minutes", type=float, default=115)
@@ -514,11 +549,12 @@ def main(argv=None):
     ap.add_argument("--sides", default="yes,no", help="sides to quote, e.g. 'no' (variant E)")
     ap.add_argument("--series-prefix", default="", help="only series starting with this (variant F: KXYTVIEWS)")
     ap.add_argument("--max-markets", type=int, default=20, help="markets quoted at once (variant F: 100)")
+    ap.add_argument("--max-ref", type=float, default=None, help="variant H: quote only sides placed at or below this")
     a = ap.parse_args(argv)
     STATE = Path(a.state)
     DEADLINE_ONLY = a.deadline_only
     SIDES = tuple(x for x in a.sides.split(",") if x in ("yes", "no"))
-    SERIES_PREFIX, MAX_MARKETS = a.series_prefix, a.max_markets
+    SERIES_PREFIX, MAX_MARKETS, MAX_REF = a.series_prefix, a.max_markets, a.max_ref
     if a.min_close_days is not None:
         MIN_CLOSE_S = a.min_close_days * 86400
     log = lambda s: print(f"{now_iso()} {s}", flush=True)
