@@ -101,6 +101,18 @@ C, E, F and G read the 09:33 census until a manual census at ~22:50. Fixed in co
 only (lip_series now writes series_fee_types.json; Fees.get refetches any non-dict
 entry); no rule changed.
 
+Bug fix (found 2026-12-09 ~06:55 UTC, while checking daily reward totals): when a
+market's program ended and Kalshi started a new program on the same market, `pick`
+quoted it again and REPLACED its record, erasing that record's modeled reward and its
+filled inventory from the books. Hit: B (3 records, Dec 9 05:58 UTC: ~$95 of reward,
+$244 of inventory: 403 YES @ 55c, 50 YES @ 45c), C (1 record, Dec 7 05:38: ~$16,
+1,000 NO @ 51c), G (93 records, Dec 9 05:57-05:58: ~$263, 5,060 NO costing $3,075);
+E and F never re-picked a market. Fixed: `pick` now moves the old record to
+state["past"], which `settle` and `report` include (marked at the live record's last
+book). The erased records were rebuilt from each run's log by kbot.lip_repair (fills
+exactly; the reward, not logged per market, as one estimated adjustment) and written
+while those runs were stopped. No quoting, fill or reward rule changed.
+
   python -m kbot.lip census
   python -m kbot.lip paper --minutes 115
   python -m kbot.lip paper --minutes 115 --state state/lip_long --min-close-days 30 --census-file reports/lip_census.json
@@ -410,8 +422,15 @@ def paper_cycle(cl, st, info_cache, log):
         mk["last_read"] = tnow
 
 
+def records(st):
+    """(market ticker, record) for current records and archived ones (see pick)."""
+    out = list(st["markets"].items())
+    out += [(mk.get("ticker") or key.rsplit("#", 1)[0], mk) for key, mk in st.get("past", {}).items()]
+    return out
+
+
 def settle(cl, st, log):
-    for tk, mk in st["markets"].items():
+    for tk, mk in records(st):
         if mk.get("result") or mk["close_ts"] > time.time():
             continue
         if not any(mk["sides"][s]["filled"] for s in ("yes", "no")):
@@ -428,19 +447,21 @@ def settle(cl, st, log):
 
 
 def report(st):
-    ms = st["markets"].values()
-    rew = sum(m["reward"] for m in ms)
+    ms = [mk for _, mk in records(st)]
+    rew = sum(m["reward"] for m in ms) + st.get("reward_adjust", 0.0)
     settled = [m for m in ms if m.get("inv_pnl") is not None]
     inv = sum(m["inv_pnl"] for m in settled)
     open_cost = sum(m["sides"][s]["cost"] for m in ms if m.get("inv_pnl") is None for s in ("yes", "no"))
     mtm = 0.0                                  # open inventory at the mid of the last book read
-    for m in ms:
+    for tk, m in records(st):
         if m.get("inv_pnl") is not None:
             continue
         y, n = m["sides"]["yes"], m["sides"]["no"]
         if not (y["filled"] or n["filled"]):
             continue
-        yb, nb = y.get("last_best"), n.get("last_best")
+        cur = st["markets"].get(tk) if not m.get("active") else None   # an archived record: the live record's last book
+        src = cur if cur is not None and cur is not m else m
+        yb, nb = src["sides"]["yes"].get("last_best"), src["sides"]["no"].get("last_best")
         mid = (yb + 1 - nb) / 2 if yb is not None and nb is not None else (yb if nb is None else 1 - nb)
         if mid is not None:
             mtm += y["filled"] * mid + n["filled"] * (1 - mid) - y["cost"] - n["cost"]
@@ -448,7 +469,8 @@ def report(st):
                 active=sum(1 for m in ms if m.get("active")), rewards_usd=round(rew, 2),
                 settled_with_fills=len(settled), settled_inventory_pnl_usd=round(inv, 2),
                 open_inventory_cost_usd=round(open_cost, 2), open_inventory_marked_pnl_usd=round(mtm, 2),
-                fills=sum(1 for m in ms for s in ("yes", "no") if m["sides"][s]["filled"] > 0))
+                fills=sum(1 for m in ms for s in ("yes", "no") if m["sides"][s]["filled"] > 0),
+                archived=len(st.get("past", {})), reward_adjust_usd=round(st.get("reward_adjust", 0.0), 2))
     (STATE / "summary.json").write_text(json.dumps(summ, indent=1))
     return summ
 
@@ -461,6 +483,14 @@ def pick(cl, st, rows, log):
                   key=lambda r: -r["ours_per_day"] / r["capital"])
     for r in cand[:max(0, MAX_MARKETS - len(active))]:
         mi = (cl.get(f"markets/{r['ticker']}", {}) or {}).get("market") or {}
+        old = st["markets"].get(r["ticker"])
+        if old is not None:                    # a new program on a market quoted before: keep the old record
+            past = st.setdefault("past", {})
+            k = 1 + sum(1 for x in past if x.rsplit("#", 1)[0] == r["ticker"])
+            old.update(active=False, ticker=r["ticker"])
+            past[f"{r['ticker']}#{k}"] = old
+            log(f"ARCHIVE {r['ticker']} as #{k}: reward {old['reward']:+.2f}, "
+                f"filled {old['sides']['yes']['filled']:.0f} YES / {old['sides']['no']['filled']:.0f} NO")
         st["markets"][r["ticker"]] = dict(
             active=True, series=r["series"], title=r["title"], yes_sub=r["yes_sub"], target=r["target"], df=r["df"],
             per_s=r["reward_per_day"] / 86400, prog_end=r["prog_end"], close_ts=r["close_ts"],
