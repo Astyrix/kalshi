@@ -1,6 +1,6 @@
 """Do sharp one-order jumps in slow Kalshi markets snap back? (fade vs follow)
 
-Declared 2026-12-09 ~09:00 UTC, before any trade or quote of this test was downloaded.
+Declared 2026-12-09 08:46 UTC (commit ecc9c24), before any trade or quote of this test was downloaded.
 Sports is left out: fading sharp in-game moves already failed (`sports_fade`, -5.8c a
 contract, t -24.7). The question here is the slow markets: politics, elections,
 economics, entertainment, mentions, weather, crypto/financial markets open for days.
