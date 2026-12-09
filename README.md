@@ -365,6 +365,13 @@ Boxes at $1.00-2.00 lost 0.7-3.3c each on average, $1.20+ included (paid $2
 21% of the time). The riskless boxes on the tape last
 well under a second: a bot polling through MaxyCharts does not see them.
 
+Update, Dec 9 2026 03:20 UTC (374 hour closes over 16.3 days, 476,533 reads, a median
+0.6 s apart): boxes under $1 showed up in 53 closes; taking 50 per entry at the read
+prices made 5,449 boxes and +$108.77 (about $6.70 a day). A limit order at those prices
+that only fills if the next read (about 0.6 s later) still offers both legs at or below
+them: 3,136 boxes, +$30.32 in 36 closes (about $1.90 a day); two reads later (about
+1.2 s): +$1.09. Riskless but tiny, and only for an order sent within a second.
+
 Also tried on the 164 tape hours, neither worth trading: resting an order
 on one leg and hedging on the other is adversely selected (70-80% of fills
 end with the box above $1; positive only through rare $2 payouts, not
