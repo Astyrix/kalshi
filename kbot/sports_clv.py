@@ -40,8 +40,17 @@ sports_maker); by league; by YES price band and taker side; by trade size; by ti
 the mark (< 1 h, 1-24 h, > 24 h); universe B with the same measures; games dropped; games
 whose fetch hit the 50-page cap.
 
+DEVIATION (2026-12-09 03:06 UTC, before the corrected run): the first fetch (02:52-03:03
+UTC) read only markets/trades, which returns nothing for games settled before Kalshi's
+archive cutoff (Oct 6 2026); 726 of 811 games came back empty, so the first run
+(03:03-03:04 UTC) kept only 81 games: FAIL by the 300-game floor, not by the markout. It
+also showed universe B (net -0.53c a contract, t -4.75; gross -0.15c, t -1.43). Fix:
+`refetch` reads historical/trades for every game whose trade list is empty (games with
+some trades are left as they are). Rules, window and verdict unchanged.
+
   python -m kbot.sports_clv list
   python -m kbot.sports_clv fetch --part 0/2      # and 1/2
+  python -m kbot.sports_clv refetch --part 0/2    # and 1/2 (archived games, see DEVIATION)
   python -m kbot.sports_clv run                   # reports/sports_clv.json
 """
 from __future__ import annotations
@@ -116,16 +125,38 @@ def read_done(d):
     return done
 
 
-def fetch(part, parts):
+def hpages(cl, ticker, n, **kw):
+    """pages() on historical/trades: Kalshi serves trades of markets settled before its
+    archive cutoff (Oct 6 2026) only there."""
+    tr, cur = [], None
+    for _ in range(n):
+        p = dict(ticker=ticker, limit=1000, **kw)
+        if cur:
+            p["cursor"] = cur
+        r = cl.get("historical/trades", p) or {}
+        tt = r.get("trades") or []
+        tr += [(x.get("created_time"), x.get("count_fp"), x.get("yes_price_dollars"), x.get("taker_side")) for x in tt]
+        cur = r.get("cursor")
+        if not cur or not tt:
+            return tr, False
+    return tr, bool(cur)
+
+
+def fetch(part, parts, refetch=False):
     G = json.loads((DATA / "games.json").read_text())
     done = read_done(DATA)
-    todo = [g for i, g in enumerate(G) if i % parts == part and g["t"] not in done]
+    if refetch:      # games whose first fetch came back empty (archived: see RESULT)
+        todo = [g for i, g in enumerate(G) if i % parts == part and g["t"] in done and not done[g["t"]]["pre"]]
+    else:
+        todo = [g for i, g in enumerate(G) if i % parts == part and g["t"] not in done]
     log(f"part {part}/{parts}: {len(todo)} games to fetch")
     cl = Quick(0.2)
     with gzip.open(DATA / f"trades_{int(time.time())}_{part}.jsonl.gz", "wt") as fh:
         for i, g in enumerate(todo):
             cut = int(ts(g["c"])) - GAME_H
             pre, pre_cap = pages(cl, g["t"], PRE_PAGES, max_ts=cut)
+            if not pre:
+                pre, pre_cap = hpages(cl, g["t"], PRE_PAGES, max_ts=cut)
             fh.write(json.dumps(dict(t=g["t"], pre=pre, pre_cap=pre_cap)) + "\n")
             if (i + 1) % 50 == 0:
                 fh.flush()
@@ -254,14 +285,14 @@ def run():
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["list", "fetch", "run"])
+    ap.add_argument("cmd", choices=["list", "fetch", "refetch", "run"])
     ap.add_argument("--part", default="0/1")
     a = ap.parse_args(argv)
     if a.cmd == "list":
         lst()
-    elif a.cmd == "fetch":
+    elif a.cmd in ("fetch", "refetch"):
         i, n = map(int, a.part.split("/"))
-        fetch(i, n)
+        fetch(i, n, refetch=a.cmd == "refetch")
     else:
         run()
 
