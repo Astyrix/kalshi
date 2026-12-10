@@ -281,26 +281,60 @@ Proxy check (reports/proxy_vs_spy.md): 1-minute return correlation with real SPY
     at 727.0, near the high; the drop to ~723.8 took SPY just under the 0.3% condor's short put
     (724) before it recovered to ~725.7 at the 10:55 exit. The three signal rules lost -$257 on
     25 trades (12 winners).
-- **Running totals, 9 sessions (11-27, 11-30, 12-01, 12-02, 12-03, 12-04, 12-07, 12-08, 12-09),
-  real quotes, spreads crossed** (recomputed from reports/paper/options_real.jsonl):
+- **Tenth recorded session, Thu 2026-12-10** (full day; 96 snapshots, median delay 903 s; VIX
+  prior close 20.7). SPY opened ~720.0 at 9:31, rose to the window high, ~724.9, at 9:43, was
+  ~722.0 at 10:00, then slid without a bounce: ~718.9 at 10:10, ~716.1 at 10:20, ~714.6 at
+  10:30, ~714.0 at 10:40, ~714.5 at 10:55 and the window low, ~711.7, at 11:00. That is a ~1.9%
+  range, more than twice the widest of the nine earlier recorded sessions (0.9% on 12-04).
+  - The engine ran from 9:04 (N = 119). Its final step ran at 11:02:05; the 2-hour background
+    limit then stopped the idle process at ~11:04. The recorder ran to its limit at ~11:00 and
+    was restarted for 60 minutes; it scored the day at 11:20 (2 rows skipped: momentum's and
+    noise_momentum's long_1dte, each over the $250 risk budget).
+  - Calibration at 9:35: real 0DTE ATM straddle (721) mid $5.76 = 0.80% of spot; the model said
+    $7.29, real/model 0.79 (Wed 0.80, Tue 0.52, Mon 0.69, Fri 0.67, Thu 0.72, Wed 0.59, Tue
+    0.56, Mon 0.65, Fri 11-27 0.80). ATM half spread 0.18% (call) / 0.33% (put) of premium. The
+    straddle mid rose to $7.06 by the end (a short straddle at mid would have lost -$130; not a
+    rule).
+  - Shadow share trades (10 strategies, 10 trades; first_candle and filtered took the same 9:35
+    long): +$533 at 1x leverage, 5 winners (+$783 without the duplicate). vwap_trend's 10:02
+    short (+$385, target at 10:24), sweep's 9:42 short (+$332, target at 9:47), open_drive's 9:35
+    long (+$320, time stop at 9:45), gap_fill's 9:35 long (+$225, target at 9:40) and orb's 10:09
+    short (+$139, flattened at 10:55) won; the 9:35 first_candle/filtered long (-$250 each,
+    stopped 10:07), vol_breakout's 9:41 long (-$251, stopped 10:01), momentum's 10:11 short
+    (-$115, stopped 10:12) and noise_momentum's 10:30 short (-$2, flattened) lost. Modeled ATM
+    0DTE options on them: +$187 (+$348 without the duplicate).
+  - Pre-declared rules on real quotes (mid-fill in brackets): long_0dte 10 trades +$558 (+$574),
+    5 winners; long_1dte 8 trades +$470 (+$488), 5 winners; credit_2w 10 trades +$110 (+$158), 6
+    winners; condors 9:45/0.3% -$45 (-$38), 9:45/0.6% -$134 (-$128), 10:00/0.3% -$40 (-$35),
+    10:00/0.6% -$114 (-$108); -$331 combined (-$309 at mid), 0 of 4 winners. The 9:45 condors
+    opened at 723.5 (short puts 721 and 719) and the 10:00 condors at 722.0 (short puts 719 and
+    717); the slide went through every short put. Both 0.6% condors hit their stops (10:33 and
+    10:31). The 0.3% condors were held to the 10:55 exit with SPY below both of their put
+    strikes. They lost only $40-45 because their put spreads still held time value five hours
+    before expiry. The three signal rules made +$1,138 on 28 trades (16 winners), their best day
+    so far. It was a one-way trend day, the kind that favors long options and hurts condors.
+- **Running totals, 10 sessions (11-27, 11-30, 12-01, 12-02, 12-03, 12-04, 12-07, 12-08, 12-09,
+  12-10), real quotes, spreads crossed** (recomputed from reports/paper/options_real.jsonl):
 
   | Rule | Trades | Winners | Net | Mid-fill net |
   |---|---|---|---|---|
-  | long_0dte | 83 | 23 | -$3,800 | -$3,601 |
-  | long_1dte | 74 | 24 | -$1,586 | -$1,440 |
-  | credit_2w | 80 | 28 | -$1,135 | -$849 |
-  | 4 condors combined | 32 | 25 | +$299 | +$440 |
+  | long_0dte | 93 | 28 | -$3,242 | -$3,026 |
+  | long_1dte | 82 | 29 | -$1,116 | -$952 |
+  | credit_2w | 90 | 34 | -$1,025 | -$691 |
+  | 4 condors combined | 36 | 25 | -$32 | +$131 |
 
-  The signal rules have lost on 8 of 9 days: 237 trades, 75 winners, -$6,522 (-$5,400 without
-  the duplicated filtered signal). The signals are unvalidated and lose at the share level too,
-  so nothing here supports trading them. The no-signal condors are positive on 7 of 9 days
-  (+$299 on 32 trades, about +$9 a trade, 25 winners); both losing days (11-27, 12-08) had a
-  0.8% move inside the condor window. Thirty-two trades on nine days is still far too few to
-  call an edge, and each condor risks $190-250 to make $5-40, so one bad trend day can erase
-  weeks of wins. Real 0DTE options have cost 52-80% of the model price on every day, so modeled
-  results overstate both what option sellers collect and what buyers pay. The rules stay frozen
-  as declared; nothing here is yet a profitable, consistent strategy.
-- Next session: Thu 2026-12-10.
+  The signal rules have lost on 8 of 10 days: 265 trades, 91 winners, -$5,383 (-$3,924 without
+  the duplicated filtered signal). Their two winning days (12-03, 12-10) were both strong trend
+  days. The signals are unvalidated, and one good day does not change their record, so nothing
+  here supports trading them. The no-signal condors are positive on 7 of 10 days, but today's
+  -$331 erased their earlier gains. They now stand at -$32 on 36 trades (25 winners, about -$1
+  a trade; +$131 at mid). All three losing days (11-27, 12-08, 12-10) had a sustained move
+  inside the condor window. This is the risk noted after session 9: each condor risks $140-250
+  to make $5-40, so one trend day can erase weeks of wins. Real 0DTE options have cost 52-80%
+  of the model price on every day, so modeled results overstate both what option sellers
+  collect and what buyers pay. The rules stay frozen as declared; nothing here is yet a
+  profitable, consistent strategy.
+- Next session: Fri 2026-12-11.
 
 ## Running (restart at each 2-hour limit)
 
