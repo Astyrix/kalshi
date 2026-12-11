@@ -1,6 +1,6 @@
 # PROJECT_STATUS
 
-Last updated: 2026-12-09 (11:40, New York). Read this first when continuing in a new session.
+Last updated: 2026-12-11 (11:45, New York). Read this first when continuing in a new session.
 
 ## Headline
 
@@ -313,28 +313,58 @@ Proxy check (reports/proxy_vs_spy.md): 1-minute return correlation with real SPY
     strikes. They lost only $40-45 because their put spreads still held time value five hours
     before expiry. The three signal rules made +$1,138 on 28 trades (16 winners), their best day
     so far. It was a one-way trend day, the kind that favors long options and hurts condors.
-- **Running totals, 10 sessions (11-27, 11-30, 12-01, 12-02, 12-03, 12-04, 12-07, 12-08, 12-09,
-  12-10), real quotes, spreads crossed** (recomputed from reports/paper/options_real.jsonl):
+- **Eleventh recorded session, Fri 2026-12-11** (full day; 96 snapshots, median delay 903 s; VIX
+  prior close 26.2, up from 20.7). SPY opened ~704.2 at 9:31 and was ~704.9 at 9:35, then fell to
+  the window low, ~702.3, at 9:47 and was ~702.4 at 10:00. It moved between ~703 and ~704 until
+  ~10:20, then rallied without a pullback: ~705.4 at 10:25, ~706.5 at 10:40, ~707.8 at 10:55 and
+  the window high, ~708.3, at 10:56. It was ~708.0 at 11:00. The range was ~0.85%, and the
+  10:20-10:56 rally (~0.7%) fell inside the condor window.
+  - The engine ran from 9:04 (N = 119). Its final step ran at 11:02:05; the 2-hour background
+    limit then stopped the idle process at ~11:04. The recorder ran to its limit at ~11:00 and
+    was restarted for 60 minutes; it scored the day at 11:20. It skipped 7 rows, every long_1dte
+    row: with VIX at 26, one 1DTE ATM contract risked $268-292, over the $250 budget.
+  - Calibration at 9:35: real 0DTE ATM straddle (705) mid $6.59 = 0.93% of spot; the model said
+    $9.01, real/model 0.73 (Thu 0.79, Wed 0.80, Tue 0.52, Mon 0.69, Fri 0.67, Thu 0.72, Wed 0.59,
+    Tue 0.56, Mon 0.65, Fri 11-27 0.80). ATM half spread 0.15% (call) / 0.15% (put) of premium.
+    The straddle mid fell to $5.54 by the end (a short straddle at mid would have made +$105; not
+    a rule).
+  - Shadow share trades (6 strategies, 7 trades; first_candle and filtered took the same 9:35
+    long): -$1,114 at 1x leverage, 1 winner (-$867 without the duplicate). Only vwap_trend's
+    10:17 long won (+$246, target at 10:23). The 9:35 longs from open_drive (-$246) and
+    first_candle/filtered (-$247 each) were stopped at 9:41, sweep's 9:42 long (-$204) at 9:46,
+    orb's 9:47 short (-$249) at 9:52 and vwap_trend's 9:51 short (-$168) at 10:13. Each of the
+    six signals before 10:00 was stopped within 23 minutes as SPY reversed. Modeled ATM 0DTE
+    options on them: -$468 (-$366 without the duplicate).
+  - Pre-declared rules on real quotes (mid-fill in brackets): long_0dte 7 trades -$337 (-$329),
+    1 winner; long_1dte none (all 7 skipped); credit_2w 7 trades -$43 (-$19), 2 winners; condors
+    9:45/0.3% -$49 (-$39), 9:45/0.6% -$23 (-$19), 10:00/0.3% -$52 (-$48), 10:00/0.6% -$41 (-$37);
+    -$164 combined (-$142 at mid), 0 of 4 winners. The 9:45 condors opened at 703.3 (short calls
+    706 and 708) and the 10:00 condors at 702.4 (short calls 705 and 707). The late rally put SPY
+    at ~707.8 at the 10:55 exit, above three of the four short calls; the fourth (708) was just
+    out of the money and its condor still lost $23. None of the four hit its stop. The three
+    signal rules lost -$380 on 14 trades (3 winners).
+- **Running totals, 11 sessions (11-27, 11-30, 12-01, 12-02, 12-03, 12-04, 12-07, 12-08, 12-09,
+  12-10, 12-11), real quotes, spreads crossed** (recomputed from reports/paper/options_real.jsonl):
 
   | Rule | Trades | Winners | Net | Mid-fill net |
   |---|---|---|---|---|
-  | long_0dte | 93 | 28 | -$3,242 | -$3,026 |
+  | long_0dte | 100 | 29 | -$3,579 | -$3,355 |
   | long_1dte | 82 | 29 | -$1,116 | -$952 |
-  | credit_2w | 90 | 34 | -$1,025 | -$691 |
-  | 4 condors combined | 36 | 25 | -$32 | +$131 |
+  | credit_2w | 97 | 36 | -$1,068 | -$709 |
+  | 4 condors combined | 40 | 25 | -$195 | -$10 |
 
-  The signal rules have lost on 8 of 10 days: 265 trades, 91 winners, -$5,383 (-$3,924 without
-  the duplicated filtered signal). Their two winning days (12-03, 12-10) were both strong trend
-  days. The signals are unvalidated, and one good day does not change their record, so nothing
-  here supports trading them. The no-signal condors are positive on 7 of 10 days, but today's
-  -$331 erased their earlier gains. They now stand at -$32 on 36 trades (25 winners, about -$1
-  a trade; +$131 at mid). All three losing days (11-27, 12-08, 12-10) had a sustained move
-  inside the condor window. This is the risk noted after session 9: each condor risks $140-250
-  to make $5-40, so one trend day can erase weeks of wins. Real 0DTE options have cost 52-80%
-  of the model price on every day, so modeled results overstate both what option sellers
-  collect and what buyers pay. The rules stay frozen as declared; nothing here is yet a
-  profitable, consistent strategy.
-- Next session: Fri 2026-12-11.
+  The signal rules have lost on 9 of 11 days: 279 trades, 94 winners, -$5,763 (-$4,184 without
+  the duplicated filtered signal). Their two winning days (12-03, 12-10) were strong trend days;
+  today's reversal stopped every signal taken before 10:00. The no-signal condors are positive
+  on 7 of 11 days but have now lost two days running (-$331, then -$164). They stand at -$195 on
+  40 trades (25 winners, about -$5 a trade; -$10 at mid). All four losing days (11-27, 12-08,
+  12-10, 12-11) had a sustained move inside the condor window. Each condor risks $140-250 to make
+  $5-40, so one such move can erase weeks of wins. Real 0DTE options have cost 52-80% of the
+  model price on every day, so modeled results overstate both what option sellers collect and
+  what buyers pay. Today's higher VIX (26.2) also pushed every 1DTE trade over the $250 risk
+  budget. The rules stay frozen as declared; nothing here is yet a profitable, consistent
+  strategy.
+- Next session: Mon 2026-12-14.
 
 ## Running (restart at each 2-hour limit)
 
